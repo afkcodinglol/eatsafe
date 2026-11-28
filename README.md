@@ -5,7 +5,7 @@ It runs in any phone browser and can be installed on an iPhone like a regular ap
 
 ## What's in it
 
-- **Browse:** 1,000 foods, drinks, brands and restaurants in 11 aisles (including Beer, Wine & Spirits and Restaurants & Takeout), with photos, search and rating filters. Each aisle opens as photo tiles for its groups (like Condiments), then tiles for finer types (like Hot sauce, BBQ & steak sauce). Every list puts the most Canadian items first and US-owned ones last. You can also switch an aisle to **Brands** (A–Z, with who owns each one) or **Owners** (brands grouped under their parent company, filterable to Canadian, American or other countries), and turn on **Compact** for slim one-line rows.
+- **Browse:** 1,000 foods, drinks, brands and restaurants in 11 aisles (including Beer, Wine & Spirits and Restaurants & Takeout), with photos, search and rating filters. Each aisle opens as photo tiles for its groups (like Condiments), then tiles for finer types (like Hot sauce, BBQ & steak sauce). Every list puts the most Canadian items first and US-owned ones last. You can also switch an aisle to **Brands** (A–Z, with who owns each one) or **Owners** (brands grouped under their parent company, filterable to Canadian, American or other countries), show products as a **photo grid**, **cards** or **compact** rows, and sort by most Canadian, local to Windsor, or A–Z. Anything US-owned or US-grown shows a **🍁 Try instead** line with tappable Canadian swaps.
   Canadian foods are rated by their label. Foods that can't come from Canada (bananas, coffee, black pepper, rice…) are marked
   🌍 Always imported, with where they usually come from, and 🇺🇸 when the US is a common source. A "Hide anything US" switch
   hides US-owned brands and US-grown imports.

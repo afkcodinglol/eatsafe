@@ -141,7 +141,18 @@
   /* ---------- Inside an aisle: tiles, types, brands and owners ---------- */
   const SUBS = window.SUBTYPES || {};
   const catNav = { cat: null, group: "all", sub: "all", mode: store.get("catMode", "type"), ownf: "all" };
-  let compact = store.get("compact", false);
+  // How products are shown (cards, slim rows or a photo grid) and in what order. Both are remembered.
+  let view = store.get("view", store.get("compact", false) ? "compact" : "cards");
+  let sortBy = store.get("sortBy", "canadian");
+  const VIEWS = [["grid", "▦", "Photo grid"], ["cards", "☰", "Cards"], ["compact", "▤", "Compact rows"]];
+  const SORTS = [["canadian", "🍁 Most Canadian first"], ["local", "🚗 Local to Windsor first"], ["az", "A–Z"]];
+  const LOCAL_TOWNS = /windsor|essex|leamington|kingsville|tecumseh|lasalle|amherstburg|lakeshore|harrow|ruthven|chatham|pelee|belle river|comber|wheatley/i;
+  const localRank = p => placesFor(p.id).length * 2 + (LOCAL_TOWNS.test(p.province || "") ? 3 : 0);
+  const SORTERS = {
+    canadian: (a, b) => byCanadian(a, b),
+    local: (a, b) => localRank(b) - localRank(a) || byCanadian(a, b),
+    az: (a, b) => mainName(a).localeCompare(mainName(b), "en", { sensitivity: "base" }) || subName(a).localeCompare(subName(b))
+  };
   const grp = p => p.group || "Other";
   const subOf = p => {
     const rules = SUBS[p.group];
@@ -196,7 +207,7 @@
   }
 
   function categoryResults(c) {
-    const items = PRODUCTS.filter(p => p.category === c.id && matches(p)).sort(byCanadian);
+    const items = PRODUCTS.filter(p => p.category === c.id && matches(p)).sort(SORTERS[sortBy] || SORTERS.canadian);
     const body = catNav.mode === "brand" ? brandRows(items) : catNav.mode === "owner" ? ownerRows(items) : typeRows(c, items);
     return catNavBar(c, items) + body;
   }
@@ -239,7 +250,7 @@
     const crumbs = mode === "type" && g !== "all"
       ? `<nav class="crumbs" aria-label="You are here"><button data-go="${catHash(c.id)}">${esc(c.name)}</button>
           › ${s === "all" ? `<b>${esc(g === "*" ? "Everything" : g)}</b>` : `<button data-go="${catHash(c.id, g)}">${esc(g)}</button> › <b>${esc(s === "*" ? "All" : s)}</b>`}</nav>`
-      : `<span class="crumbs">${plural(items.length, "item")}, most Canadian first</span>`;
+      : `<span class="crumbs">${plural(items.length, "item")}</span>`;
     const nBrands = new Set(items.map(brandKey).filter(Boolean)).size;
     const nOwners = new Set(items.map(ownerKey).filter(Boolean)).size;
     return `<div class="catnav">
@@ -250,7 +261,10 @@
       </div>
       ${rows}
       <div class="navrow">${crumbs}
-        <button class="mini-toggle" data-compact aria-pressed="${compact}" title="Show products as slim rows">▤ Compact</button>
+        <span class="tools">
+          <label class="sortsel"><span class="sr">Sort</span><select id="sortSel" aria-label="Sort">${SORTS.map(([k, l]) => `<option value="${k}" ${sortBy === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          <span class="viewseg" role="group" aria-label="Show as">${VIEWS.map(([k, i, l]) => `<button data-view="${k}" aria-pressed="${view === k}" title="${l}" aria-label="${l}">${i}</button>`).join("")}</span>
+        </span>
       </div>
     </div>`;
   }
@@ -520,23 +534,49 @@
     </div>`;
   }
 
+  // Small flags: the rating's maple leaves, and ⚠ / 🇺🇸 for American owners or ingredients.
+  function miniFlags(p) {
+    const r = RATINGS[p.rating];
+    let f = r ? `<span class="cf cf-${r.cls}" title="${esc(r.label)}">${r.icon}</span>`
+      : p.ownerCountry === "Canada" ? `<span class="cf cf-verified" title="Canadian-owned">🍁</span>` : "";
+    if (p.usOwned) f += `<span class="cf cf-us" title="US-owned">⚠</span>`;
+    if (p.usSource) f += `<span class="cf cf-us" title="Often from the US">🇺🇸</span>`;
+    return f;
+  }
+  const addBtn = p => `<button class="add-btn ${inList(p.id) ? "added" : ""}" data-add="${esc(p.id)}"
+    aria-label="${inList(p.id) ? "On your list" : "Add to list"}">${inList(p.id) ? "✓" : "+"}</button>`;
+
+  // On anything American-owned or American-grown: up to three Canadian swaps you can tap.
+  function swapLine(p, short) {
+    if (!(p.usOwned || p.usSource)) return "";
+    const swaps = (p.swap || []).map(id => productById[id]).filter(q => q && isCanadianPick(q)).slice(0, short ? 2 : 3);
+    if (!swaps.length) return "";
+    return `<div class="swapline"><span>🍁 Try instead:</span>${swaps.map(q =>
+      `<button class="swap-chip" data-open="${esc(q.id)}">${esc(mainName(q))}</button>`).join("")}</div>`;
+  }
+
   // Slim one-line rows: photo, name, a few flags and the + button.
   function compactRows(items) {
-    const flags = p => {
-      const r = RATINGS[p.rating];
-      let f = r ? `<span class="cf cf-${r.cls}" title="${esc(r.label)}">${r.icon}</span>`
-        : p.ownerCountry === "Canada" ? `<span class="cf cf-verified" title="Canadian-owned">🍁</span>` : "";
-      if (p.usOwned) f += `<span class="cf cf-us" title="US-owned">⚠</span>`;
-      if (p.usSource) f += `<span class="cf cf-us" title="Often from the US">🇺🇸</span>`;
-      return f;
-    };
     return `<div class="products compact">${items.map(p => `
       <div class="product prow" data-open="${esc(p.id)}" role="button" tabindex="0">
         ${thumb(p, "sm")}
-        <div class="info"><div class="name">${esc(mainName(p))}</div><div class="brand">${esc(subName(p))}</div></div>
-        <span class="cflags">${flags(p)}</span>
-        <button class="add-btn ${inList(p.id) ? "added" : ""}" data-add="${esc(p.id)}"
-          aria-label="${inList(p.id) ? "On your list" : "Add to list"}">${inList(p.id) ? "✓" : "+"}</button>
+        <div class="info"><div class="name">${esc(mainName(p))}</div><div class="brand">${esc(subName(p))}</div>${swapLine(p, true)}</div>
+        <span class="cflags">${miniFlags(p)}</span>
+        ${addBtn(p)}
+      </div>`).join("")}</div>`;
+  }
+
+  // Grid of photo cards, like a store website.
+  function gridRows(items) {
+    return `<div class="pgrid">${items.map(p => `
+      <div class="pcard" data-open="${esc(p.id)}" role="button" tabindex="0">
+        ${thumb(p, "cover")}
+        <div class="pcard-body">
+          <div class="name">${esc(mainName(p))}</div>
+          <div class="brand">${esc(subName(p))}</div>
+          ${swapLine(p, true)}
+          <div class="pcard-foot"><span class="cflags">${miniFlags(p)}</span>${addBtn(p)}</div>
+        </div>
       </div>`).join("")}</div>`;
   }
 
@@ -544,7 +584,8 @@
     if (!items.length) {
       return `<div class="empty"><span class="big">🔍</span>Nothing matches. Try a different search or filter.</div>`;
     }
-    if (compact) return compactRows(items);
+    if (view === "grid") return gridRows(items);
+    if (view === "compact") return compactRows(items);
     return `<div class="products">${items.map(p => `
       <div class="product" data-open="${esc(p.id)}" role="button" tabindex="0">
         ${thumb(p)}
@@ -555,6 +596,7 @@
           ${p.origins ? `<div class="where">🌍 ${esc(p.origins)}</div>` : ""}
           ${placesFor(p.id).length ? `<div class="near">🚗 ${placesFor(p.id).length} place${placesFor(p.id).length === 1 ? "" : "s"} near ${esc(HOME.name)}</div>` : ""}
           <div class="tags">${tags(p)}</div>
+          ${swapLine(p)}
         </div>
         <button class="add-btn ${inList(p.id) ? "added" : ""}" data-add="${esc(p.id)}"
           aria-label="${inList(p.id) ? "On your list" : "Add to list"}">${inList(p.id) ? "✓" : "+"}</button>
@@ -590,13 +632,14 @@
         <div class="grid">${CATS.map(c => {
           const inCat = PRODUCTS.filter(p => p.category === c.id);
           // Food photos read better than tiny packages, so show those first.
-          const pics = inCat.filter(p => p.image).sort((a, b) => isGeneric(b) - isGeneric(a)).slice(0, 4);
-          return `<button class="cat" data-cat="${c.id}">
-            <span class="emoji" aria-hidden="true">${c.emoji}</span>
-            <strong>${esc(c.name)}</strong>
-            <small>${esc(c.blurb)}</small>
-            ${pics.length ? `<span class="peek">${pics.map(p => thumb(p, "xs")).join("")}</span>` : ""}
-            <small class="count">${inCat.length} product${inCat.length === 1 ? "" : "s"}</small>
+          const ca = inCat.filter(isCanadianPick).length;
+          return `<button class="cat aisle" data-cat="${c.id}">
+            ${mosaic(inCat)}
+            <span class="subtile-txt">
+              <strong><span aria-hidden="true">${c.emoji}</span> ${esc(c.name)}</strong>
+              <small class="blurb">${esc(c.blurb)}</small>
+              <small>${plural(inCat.length, "item")}${ca ? ` · <b class="ca">🍁 ${ca} Canadian</b>` : ""}</small>
+            </span>
           </button>`;
         }).join("")}</div>
         <p class="footnote">${usCount} of these belong to American-owned companies (marked ⚠) and ${PRODUCTS.filter(p => p.usSource).length} are often grown or made in the US (marked 🇺🇸). Tap <b>Hide anything US</b> to hide them all.</p>`;
@@ -1238,6 +1281,11 @@
   });
 
   app.addEventListener("change", e => {
+    if (e.target.id === "sortSel") {
+      sortBy = e.target.value; store.set("sortBy", sortBy);
+      const y = window.scrollY; refreshCategory(); window.scrollTo(0, y);
+      return;
+    }
     const t = e.target.dataset.toggle;
     if (t) {
       const item = list.find(i => i.uid === t);
@@ -1246,7 +1294,7 @@
   });
 
   document.addEventListener("click", e => {
-    const el = e.target.closest("[data-add],[data-open],[data-cat],[data-cmode],[data-ownf],[data-compact],[data-letter],[data-rating],[data-hideus],[data-go],[data-remove],[data-clear-done],[data-move],[data-reset-layout],[data-close],[data-range],[data-kind],[data-watchiowa],[data-owner],[data-mystore],[data-loc],[data-pick],[data-choose],[data-skipus],[data-locate],[data-unlocate],[data-lview],[data-clear-all],.tab");
+    const el = e.target.closest("[data-add],[data-open],[data-cat],[data-cmode],[data-ownf],[data-view],[data-letter],[data-rating],[data-hideus],[data-go],[data-remove],[data-clear-done],[data-move],[data-reset-layout],[data-close],[data-range],[data-kind],[data-watchiowa],[data-owner],[data-mystore],[data-loc],[data-pick],[data-choose],[data-skipus],[data-locate],[data-unlocate],[data-lview],[data-clear-all],.tab");
     if (!el) {
       if (e.target.id === "sheetBackdrop") closeSheet();
       return;
@@ -1312,10 +1360,10 @@
     else if (d.cat !== undefined) { filters.query = ""; go("#/category/" + d.cat); }
     else if (d.cmode !== undefined) { catNav.mode = d.cmode; store.set("catMode", d.cmode); refreshCategory(); }
     else if (d.ownf !== undefined) { catNav.ownf = d.ownf; refreshCategory(); }
-    else if (d.compact !== undefined) {
-      compact = !compact; store.set("compact", compact);
-      const y = window.scrollY; refreshCategory(); window.scrollTo(0, y);
-      toast(compact ? "Compact rows" : "Full cards");
+    else if (d.view !== undefined) {
+      view = d.view; store.set("view", view);
+      const y = window.scrollY; refreshResults(); window.scrollTo(0, y);
+      toast((VIEWS.find(v => v[0] === view) || [])[2] || "");
     }
     else if (d.letter !== undefined) {
       const t = document.getElementById("letter-" + d.letter);
