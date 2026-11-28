@@ -69,10 +69,40 @@
   const mainName = p => isGeneric(p) ? p.name : p.brand;
   const subName = p => isGeneric(p) ? p.brand : p.name;
 
+  // Older Windows and some phones can't draw newer emoji (🫒 🫐 🫘 …) and show an empty box instead.
+  // The first time each one is needed, draw it on a hidden canvas: a real emoji has colour, an empty
+  // box doesn't. If it can't be drawn, use an older look-alike.
+  const EMOJI_FALLBACK = {
+    "🫐": "🍇", "🫑": "🌶️", "🫚": "🌿", "🫓": "🍞", "🫒": "🥗", "🫙": "🥫", "🫘": "🥜", "🧋": "🥤",
+    "🫛": "🌱", "🫧": "💧", "🦬": "🐄", "🫗": "🥛", "🫕": "🍲", "🫔": "🌯", "🫖": "🍵", "🪿": "🦆",
+    "🧄": "🌿", "🧅": "🌰", "🧇": "🥞", "🧈": "🧀", "🦪": "🐚", "🧃": "🥤", "🧉": "🍵", "🧊": "❄️"
+  };
+  const emojiOK = {};
+  function canDraw(e) {
+    if (e in emojiOK) return emojiOK[e];
+    let ok = true;
+    try {
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = 32;
+      const x = cv.getContext("2d", { willReadFrequently: true });
+      x.textBaseline = "top";
+      x.font = "26px 'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif";
+      x.fillStyle = "#000";
+      x.fillText(e, 2, 2);
+      const d = x.getImageData(0, 0, 32, 32).data;
+      ok = false;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] > 40 && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 25) { ok = true; break; }
+      }
+    } catch (err) { ok = true; }
+    return (emojiOK[e] = ok);
+  }
+  const em = e => (e && EMOJI_FALLBACK[e] && !canDraw(e)) ? EMOJI_FALLBACK[e] : e;
+
   // Picture tile: the product's photo if it has one, otherwise its food icon.
   // If a photo fails to load, it removes itself and the icon underneath shows.
   function thumb(p, size) {
-    const icon = (p && p.emoji) || sectionInfo(p && p.category).emoji;
+    const icon = em((p && p.emoji) || sectionInfo(p && p.category).emoji);
     const cat = p ? p.category : "other";
     const img = p && p.image
       ? `<img src="${esc(p.image)}" alt="" loading="lazy" onload="this.classList.add('ok')" onerror="this.remove()">` : "";
@@ -502,7 +532,7 @@
     const cats = [...new Set(w.watchIn.map(t => t.split("/")[0]))].map(id => catById[id]).filter(Boolean);
     return `<article class="watch" id="watch-${esc(w.id)}">
       <div class="watch-head">
-        <span class="watch-icon" aria-hidden="true">${w.emoji}</span>
+        <span class="watch-icon" aria-hidden="true">${em(w.emoji)}</span>
         <h3>${esc(w.name)}</h3>
         ${w.iowa ? `<span class="tag iowa">🌽 Iowa crop</span>` : ""}
       </div>
@@ -512,7 +542,7 @@
       <div class="watch-label">Choose instead</div>
       <p class="watch-instead">🍁 ${esc(w.instead)}</p>
       <div class="watch-label">Often found in</div>
-      <div class="has">${cats.map(c => `<button class="has-item" data-cat="${c.id}"><span class="has-emoji" aria-hidden="true">${c.emoji}</span>${esc(c.name)}</button>`).join("")}</div>
+      <div class="has">${cats.map(c => `<button class="has-item" data-cat="${c.id}"><span class="has-emoji" aria-hidden="true">${em(c.emoji)}</span>${esc(c.name)}</button>`).join("")}</div>
       <p class="watch-count">${prods.length} product${prods.length === 1 ? "" : "s"} in this app could contain it. Check their labels.</p>
     </article>`;
   }
@@ -636,7 +666,7 @@
           return `<button class="cat aisle" data-cat="${c.id}">
             ${mosaic(inCat)}
             <span class="subtile-txt">
-              <strong><span aria-hidden="true">${c.emoji}</span> ${esc(c.name)}</strong>
+              <strong><span aria-hidden="true">${em(c.emoji)}</span> ${esc(c.name)}</strong>
               <small class="blurb">${esc(c.blurb)}</small>
               <small>${plural(inCat.length, "item")}${ca ? ` · <b class="ca">🍁 ${ca} Canadian</b>` : ""}</small>
             </span>
@@ -650,7 +680,7 @@
   function renderCategory(id) {
     const c = catById[id];
     if (!c) return go("#/browse");
-    setHeader(`${c.emoji} ${esc(c.name)}`, true);
+    setHeader(`${em(c.emoji)} ${esc(c.name)}`, true);
     const r = parseRoute();
     if (catNav.cat !== id) catNav.ownf = "all";
     Object.assign(catNav, { cat: id, group: r.group || "all", sub: r.sub || "all" });
@@ -1059,7 +1089,7 @@
         step++;
         const s = sectionInfo(sec);
         return `<div class="aisle">
-          <h3><span class="step">${step}</span>${s.emoji} ${esc(s.name)} <span class="aisle-n">${items.filter(i => !i.done).length}</span></h3>
+          <h3><span class="step">${step}</span>${em(s.emoji)} ${esc(s.name)} <span class="aisle-n">${items.filter(i => !i.done).length}</span></h3>
           <div class="lcards">${items.map(listCard).join("")}</div>
         </div>`;
       }).join("");
@@ -1111,7 +1141,7 @@
         const s = sectionInfo(id);
         return `<li>
           <span class="n">${i + 1}</span>
-          <span class="lbl">${s.emoji} ${esc(s.name)}</span>
+          <span class="lbl">${em(s.emoji)} ${esc(s.name)}</span>
           <button class="move" data-move="${i}" data-dir="-1" aria-label="Move ${esc(s.name)} up" ${i === 0 ? "disabled" : ""}>↑</button>
           <button class="move" data-move="${i}" data-dir="1" aria-label="Move ${esc(s.name)} down" ${i === layout.length - 1 ? "disabled" : ""}>↓</button>
         </li>`;
@@ -1204,7 +1234,7 @@
       ${watches.length ? `<div class="watchbox">
         <b>🔍 Ingredients to watch</b>
         <p>Products like this often contain ingredients that can come from the US. Check the label for:</p>
-        <div class="has">${watches.map(w => `<button class="has-item" data-go="#/watch" data-watch="${esc(w.id)}"><span class="has-emoji" aria-hidden="true">${w.emoji}</span>${esc(w.names[0])}${w.iowa ? ` <span class="iowa-mini">Iowa</span>` : ""}</button>`).join("")}</div>
+        <div class="has">${watches.map(w => `<button class="has-item" data-go="#/watch" data-watch="${esc(w.id)}"><span class="has-emoji" aria-hidden="true">${em(w.emoji)}</span>${esc(w.names[0])}${w.iowa ? ` <span class="iowa-mini">Iowa</span>` : ""}</button>`).join("")}</div>
         ${watches.some(w => w.iowa) ? `<p class="watch-iowa"><span class="iowa-mini">Iowa</span> = one of Iowa's biggest crops. <a href="#/watch">Read the Iowa lead detonation update</a>.</p>` : ""}
       </div>` : ""}
       ${swaps.length ? `<div class="section-title">🍁 Canadian-owned instead</div>${productRows(swaps)}` : ""}
