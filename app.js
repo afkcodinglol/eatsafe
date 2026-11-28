@@ -479,12 +479,290 @@
       <p class="footnote">Most Windsor-Essex orchards and stands are from Tourism Windsor Essex's Fall 2026 Pick Your Own guide. The fish markets, butcher, honey and maple farms are from Tourism Windsor Essex listings and producer associations. The rest are from local tourism listings. None have been checked in person yet.</p>`;
   }
 
+  /* ---------- Shopping list builder: turn typed words into foods ---------- */
+  const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9%\s-]/g, " ");
+  // Simple plural → singular so "tomatoes" finds "tomato" (the same rule runs on both sides).
+  const sing = w => w.length < 4 || /(ss|us|is)$/.test(w) ? w
+    : w.replace(/ies$/, "y").replace(/(oes|ches|shes|xes)$/, m => m.slice(0, -2)).replace(/s$/, "");
+  const SYN = { pierogy: "perogy", pierogi: "perogy", perogi: "perogy", yoghurt: "yogurt", catsup: "ketchup", veggie: "vegetable", veg: "vegetable" };
+  const words = s => norm(s).split(/[\s-]+/).filter(Boolean).map(sing).map(w => SYN[w] || w);
+  const FILLER = new Set(["fresh", "organic", "some", "a", "an", "the", "of", "and", "for", "bag", "box", "pack", "lb", "kg", "g",
+    "dozen", "x", "bunch", "can", "jar", "bottle", "few", "big", "small", "large", "medium", "cut", "pound"]);
+  // Words that mean a processed version. Skip those unless the person typed them.
+  const PROCESSED = new Set(["canned", "juice", "chip", "sauce", "frozen", "dried", "soup", "candy", "ketchup", "paste", "powder",
+    "snack", "sprout", "seed", "flour", "oil", "cereal", "bar", "drink", "mix", "imported", "winter", "cake", "pie", "salad",
+    "spread", "pickle", "jam", "fry", "tart", "cracker", "cookie", "patty", "bagel", "pudding", "smoked", "deli", "kit", "baby", "puree", "free", "gluten"]);
+  const INDEX = PRODUCTS.map(p => ({
+    p, name: new Set(words(p.name)), len: words(p.name).length,
+    brand: new Set(isGeneric(p) ? [] : words(p.brand)),
+    group: new Set(words((p.group || "") + " " + (catById[p.category] ? catById[p.category].name : "")))
+  }));
+  const month = new Date().getMonth() + 1;
+  // Common shopping words that should go straight to the Canadian version.
+  const ALIASES = [
+    [/\b(pork|ham|pork chops?|spare ?ribs?|back ?ribs?|pork shoulder|pork belly)\b/, "canadian-pork"],
+    [/\b(steaks?|sirloin|rib ?eye|striploin|strip loin|tenderloin|brisket|roasts?|ground beef|hamburger|beef|chuck|flank|skirt|short ribs?|stew meat|prime rib|t-bone)\b/, "canadian-beef"],
+    [/^(whole )?chicken( breasts?| thighs?| legs?| drumsticks?| wings?)?$/, "canadian-chicken"],
+    [/^(ground )?turkey( breasts?)?$/, "canadian-turkey"],
+    [/^(free run |free range |brown |white |large )?eggs?$/, "canadian-eggs"],
+    [/^((2|1|3\.25)%|skim|whole|homo|homogenized|chocolate|lactose free)? ?milk$/, "canadian-milk"],
+    [/^(salted |unsalted )?butter$/, "gay-lea"],
+    [/^(dry |dried |black |kidney |pinto |navy |white |red )?beans$/, "dry-beans"],
+    [/^(lamb|lamb chops?|leg of lamb)$/, "lamb"],
+    [/^(fish|perch|pickerel|walleye)$/, "lake-erie-perch"],
+    [/^salmon$/, "bc-salmon"],
+    [/^(white |brown |basmati |jasmine |long grain )?rice$/, "rice"],
+    [/^bananas?$/, "bananas"],
+    [/^apples?$/, "apples"],
+    [/^(white |brown |granulated |icing |cane )?sugar$/, "lantic"],
+    [/^(oatmeal|oats|rolled oats|quick oats|steel cut oats)$/, "canadian-oats"],
+    [/^(hot ?dogs?|wieners?|franks?)$/, "schneiders"],
+    [/^frozen (fruit|berries|blueberries|mixed berries)$/, "oxford-blueberries"],
+    [/^(tomato|tomatoes)$/, () => month >= 7 && month <= 10 ? "field-tomatoes" : "greenhouse-veg"],
+    [/^(cucumbers?|english cucumbers?)$/, () => month >= 7 && month <= 9 ? "field-cucumbers" : "greenhouse-veg"],
+    [/^(peppers?|bell peppers?|sweet peppers?)$/, () => month >= 8 && month <= 10 ? "field-peppers" : "greenhouse-veg"]
+  ];
+  function rankMatches(text) {
+    const qs = words(text).filter(w => !FILLER.has(w));
+    if (!qs.length) return [];
+    const res = [];
+    for (const e of INDEX) {
+      let s = 0, hit = 0;
+      for (const w of qs) {
+        if (e.name.has(w)) { s += 10; hit++; }
+        else if (e.brand.has(w)) { s += 9; hit++; }
+        else if (e.group.has(w)) { s += 4; hit++; }
+        else if (w.length >= 4 && [...e.name].some(n => n.startsWith(w) || (n.length >= 5 && w.startsWith(n)))) { s += 6; hit++; }
+        else s -= 7;
+      }
+      if (!hit || s <= 0) continue;
+      for (const n of e.name) if (PROCESSED.has(n) && !qs.includes(n)) s -= 4;
+      s -= Math.max(0, e.len - qs.length) * 0.4;
+      const p = e.p;
+      if (isGeneric(p)) s += 1.5;
+      if (p.rating === "verified" || p.rating === "product") s += 2; else if (p.rating === "made") s += 1; else if (p.rating === "imported") s -= 1;
+      if (p.usOwned || p.usSource) s -= 1.5;
+      if (p.category === "restaurants") s -= 8;
+      res.push([s, p]);
+    }
+    return res.sort((a, b) => b[0] - a[0]).map(r => r[1]);
+  }
+  function matchItem(text) {
+    const t = norm(text).replace(/\s+/g, " ").trim();
+    const ranked = rankMatches(text);
+    if (!/jerky|canned|soup|broth|stock|patt|dinner|\bmeals?\b|sauce|chips|baby/.test(t)) {
+      for (const [re, id] of ALIASES) {
+        const pid = typeof id === "function" ? id() : id;
+        if (re.test(t) && productById[pid]) return [productById[pid], ...ranked.filter(p => p.id !== pid)];
+      }
+    }
+    return ranked;
+  }
+  // "1. 2 lbs ground beef" → "ground beef"
+  function parseList(raw) {
+    return String(raw || "").split(/\n|,|;|•/)
+      .map(s => s.replace(/^\s*([-*•▪◦>]|\d+[.)]|\[ ?x? ?\])\s*/i, "")
+        .replace(/^\s*\d+(\.\d+)?\s*(x|lbs?|kg|g|pounds?|oz|dozen|bags?|cans?|packs?|boxes|box|bunch(es)?|jars?)?\.?\s+(of\s+)?/i, "")
+        .replace(/\s+/g, " ").trim())
+      .filter(s => s.length > 1).slice(0, 80);
+  }
+  const pretty = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const newUid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+  /* ---------- Where to buy each item ---------- */
+  const STORE_KIND = st => /butcher/i.test(st.chain) ? "butcher" : /produce/i.test(st.chain) ? "produce" : /bulk barn/i.test(st.chain) ? "bulk"
+    : /independent/i.test(st.chain || "Independent") ? "grocer" : "full";
+  const LOC_KIND = {
+    full:    { icon: "🛒", label: "Supermarket" },
+    grocer:  { icon: "🧺", label: "Independent grocer" },
+    butcher: { icon: "🥩", label: "Butcher" },
+    produce: { icon: "🥕", label: "Produce market" },
+    bulk:    { icon: "🥜", label: "Bulk food store" }
+  };
+  // Store brands are only sold by their own chains.
+  const STORE_BRANDS = {
+    "presidents-choice": /superstore|no frills|zehrs|wholesale club|valu-mart|loblaw|independent/i,
+    "compliments": /sobeys|freshco|foodland/i,
+    "selection": /metro|food basics/i,
+    "great-value": /walmart/i,
+    "kirkland": /costco/i,
+    "western-family": /^$/, "co-op-gold": /^$/
+  };
+  const LOCS = STORES.map(st => {
+    const kind = STORE_KIND(st);
+    return { key: "s" + st.id, store: st, kind, icon: LOC_KIND[kind].icon, name: st.name, sub: st.chain || "Independent grocer",
+      town: st.town, own: st.ownership, lat: st.lat, lng: st.lng, mins: st.mins, km: st.km, address: st.address, phone: st.phone };
+  }).concat(PLACES.map(pl => {
+    const k = KINDS[pl.kind] || KINDS.stand;
+    return { key: "p" + pl.id, place: pl, kind: "farm", icon: k.icon, name: pl.name, sub: k.label, town: pl.town, own: "local",
+      lat: pl.lat, lng: pl.lng, mins: pl.mins, km: pl.km, approx: pl.approx, season: pl.season, address: pl.address, phone: pl.phone };
+  }));
+  const NO_STORE = { alcohol: true, restaurants: true };
+  function carries(loc, item) {
+    const p = item.productId && productById[item.productId];
+    const cat = p ? p.category : item.section;
+    if (loc.place) return !!p && loc.place.sells.includes(p.id);
+    if (NO_STORE[cat]) return false;
+    if (p && STORE_BRANDS[p.id]) return STORE_BRANDS[p.id].test(loc.sub + " " + loc.name);
+    if (loc.kind === "full") return true;
+    if (!p) return false;
+    if (loc.kind === "grocer") return cat !== "meat" && cat !== "deli";
+    if (loc.kind === "butcher") return (cat === "meat" && p.group !== "Fish & seafood") || cat === "deli";
+    if (loc.kind === "produce") return cat === "produce";
+    if (loc.kind === "bulk") return cat === "snacks" || (cat === "pantry" && !["Baby food", "Vitamins & supplements", "Canned fish", "Store brands", "Breakfast"].includes(p.group));
+    return false;
+  }
+
+  let here = store.get("here", null);                 // { lat, lng } if the person shared their location
+  let skipUSStores = store.get("skipUSStores", false);
+  let openLoc = null;                                  // which item's location list is open
+  let pickFor = null;                                  // which item is showing other matches
+  let listView = "list";                               // phones: "list" or "loc"
+  function haversine(a, b) {
+    const r = x => x * Math.PI / 180, dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.sqrt(h));
+  }
+  function distOf(loc) {
+    if (!here || loc.lat == null) return { mins: loc.mins, km: loc.km, approx: !!loc.approx };
+    const km = haversine(here, loc) * 1.3;   // roads aren't straight
+    return { km: km < 10 ? Math.round(km * 10) / 10 : Math.round(km), mins: Math.max(1, Math.round(km / 50 * 60 + 2)), approx: true };
+  }
+  const mapsUrl = l => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(`${l.name}, ${l.address || ""}, ${l.town}, Ontario`);
+  const subTown = l => (l.sub && l.sub !== l.name ? l.sub + " · " : "") + l.town;
+  const NEON = `<span class="neon-check" aria-label="Has everything on your list">✓</span>`;
+  function ownBadge(l) {
+    if (l.kind === "farm") return `<span class="own-pill own-local">🚜 Local farm</span>`;
+    const o = OWNERSHIP[l.own];
+    return o ? `<span class="own-pill ${o.cls}">${o.short}</span>` : "";
+  }
+  function miniTags(p) {
+    const r = RATINGS[p.rating];
+    let h = r ? `<span class="tag ${r.cls}">${r.icon} ${r.label}</span>` : "";
+    if (!r && p.ownerCountry === "Canada") h += `<span class="tag verified">🍁 Canadian-owned</span>`;
+    if (p.usOwned) h += `<span class="tag warn">⚠ US-owned</span>`;
+    if (p.usSource) h += `<span class="tag warn">🇺🇸 Often from the US</span>`;
+    return h;
+  }
+
+  function listCard(i) {
+    const p = i.productId && productById[i.productId];
+    const typed = i.q || i.name;
+    const alts = pickFor === i.uid ? matchItem(typed).filter(x => x.id !== i.productId).slice(0, 6) : [];
+    return `<div class="lcard ${i.done ? "done" : ""} ${pickFor === i.uid ? "picking" : ""}">
+      <label class="lcheck" aria-label="Got ${esc(typed)}"><input type="checkbox" data-toggle="${i.uid}" ${i.done ? "checked" : ""}><span class="box" aria-hidden="true"></span></label>
+      ${thumb(p || { category: i.section }, "")}
+      <div class="lmain">
+        <b class="ltyped">${esc(typed)}</b>
+        ${p ? `<button class="lmatch" data-open="${esc(p.id)}">${esc(mainName(p))}${subName(p) && subName(p) !== typed ? ` <span>· ${esc(subName(p))}</span>` : ""}</button>
+          <div class="ltags">${miniTags(p)}</div>`
+          : `<span class="lnomatch">Not in the catalog yet. Supermarkets usually carry it.</span>`}
+      </div>
+      <div class="lact">
+        <button class="lchange" data-pick="${i.uid}" aria-expanded="${pickFor === i.uid}">${pickFor === i.uid ? "Done" : "Change"}</button>
+        <button class="remove" data-remove="${i.uid}" aria-label="Remove ${esc(typed)}">×</button>
+      </div>
+      ${pickFor === i.uid ? `<div class="alts">
+        <span class="alts-label">Did you mean:</span>
+        ${alts.map(a => `<button class="alt" data-choose="${i.uid}" data-pid="${esc(a.id)}">${thumb(a, "xs")}<span><b>${esc(mainName(a))}</b><small>${esc(subName(a))}</small></span>${RATINGS[a.rating] ? `<em>${RATINGS[a.rating].icon}</em>` : ""}${a.usOwned || a.usSource ? `<em class="us">⚠</em>` : ""}</button>`).join("")}
+        <button class="alt plain" data-choose="${i.uid}" data-pid="">✍️ Keep it as "${esc(typed)}"</button>
+      </div>` : ""}
+    </div>`;
+  }
+
+  function locLine(l, n, allKeys) {
+    const d = l.d, all = allKeys.has(l.key);
+    return `<div class="locline ${all ? "all" : ""}">
+      <span class="rank">${n}</span>
+      <span class="loc-ic" aria-hidden="true">${l.icon}</span>
+      <span class="loc-txt"><b>${esc(l.name)}</b><small>${esc(subTown(l))}${l.season ? ` · 🗓 ${esc(l.season)}` : ""}</small>${ownBadge(l)}</span>
+      <span class="loc-time"><b>${d.approx ? "~" : ""}${esc(driveTime(d.mins))}</b><small>${d.km} km</small></span>
+      ${all ? NEON : ""}
+      <a class="loc-go" href="${esc(mapsUrl(l))}" target="_blank" rel="noopener" aria-label="Directions to ${esc(l.name)}">🗺</a>
+    </div>`;
+  }
+
+  function locPanel(todo) {
+    const pool = LOCS.filter(l => !skipUSStores || l.own !== "us").map(l => Object.assign({}, l, { d: distOf(l) }))
+      .sort((a, b) => a.d.mins - b.d.mins || a.d.km - b.d.km);
+    const buyable = todo.filter(i => !NO_STORE[i.section]);
+    const allIn = buyable.length ? pool.filter(l => buyable.every(i => carries(l, i))) : [];
+    const allKeys = new Set(allIn.map(l => l.key));
+    const rows = todo.map(i => ({ i, locs: pool.filter(l => carries(l, i)) }))
+      .sort((a, b) => (a.locs[0] ? a.locs[0].d.mins : 1e9) - (b.locs[0] ? b.locs[0].d.mins : 1e9));
+    const from = here ? "from you" : `from downtown ${esc(HOME.name)}`;
+    const usCount = LOCS.filter(l => l.own === "us").length;
+    const mine = myStore && pool.find(l => l.store && l.store.id === myStore);
+    const best = allIn[0];
+
+    let hero = "";
+    if (!todo.length) hero = `<div class="loc-empty">Add items to see where to get them.</div>`;
+    else if (best) hero = `<div class="allin">
+        <div class="allin-top"><span class="allin-badge">${NEON} Has everything</span><span class="allin-count">${buyable.length} of ${buyable.length} items</span></div>
+        <div class="allin-main">
+          <span class="loc-ic big" aria-hidden="true">${best.icon}</span>
+          <div class="loc-txt"><b>${esc(best.name)}</b><small>${esc(subTown(best))}</small>${ownBadge(best)}</div>
+          <div class="loc-time big"><b>${best.d.approx ? "~" : ""}${esc(driveTime(best.d.mins))}</b><small>${best.d.km} km</small></div>
+        </div>
+        <div class="allin-actions">
+          <a class="pbtn" href="${esc(mapsUrl(best))}" target="_blank" rel="noopener">🗺 Directions</a>
+          ${best.phone ? `<a class="pbtn" href="tel:${esc(best.phone.replace(/[^0-9+]/g, ""))}">📞 Call</a>` : ""}
+        </div>
+        ${allIn.length > 1 ? `<div class="allin-more"><span>Also has everything:</span>${allIn.slice(1, 5).map(l => `<a href="${esc(mapsUrl(l))}" target="_blank" rel="noopener" class="allin-chip">${NEON}${esc(l.name)} <small>${l.d.approx ? "~" : ""}${esc(driveTime(l.d.mins))}</small></a>`).join("")}</div>` : ""}
+      </div>`;
+    else if (buyable.length) hero = `<div class="noall">🧭 No single place has all ${buyable.length} items. Here's the closest spot for each one.</div>`;
+
+    const mineNote = mine && buyable.length ? (() => {
+      const n = buyable.filter(i => carries(mine, i)).length;
+      return `<div class="mine-note ${n === buyable.length ? "ok" : ""}">⭐ Your store, <b>${esc(mine.name)}</b>, ${n === buyable.length ? "has everything" : `has ${n} of ${buyable.length} items`}.</div>`;
+    })() : "";
+
+    return `<section class="lp-loc ${listView === "loc" ? "show" : ""}" aria-label="Locations">
+      <div class="lp-head">
+        <h2>📍 Locations</h2>
+        <span class="lp-sub">Closest first, ${from}</span>
+      </div>
+      <div class="loc-tools">
+        ${here ? `<button class="tool on" data-unlocate>📍 Using your location · Reset</button>` : `<button class="tool" data-locate>📍 Use my location</button>`}
+        <button class="tool ${skipUSStores ? "on" : ""}" data-skipus aria-pressed="${skipUSStores}">🍁 Skip US-owned stores <span>${usCount}</span></button>
+      </div>
+      ${hero}${mineNote}
+      ${rows.length ? `<div class="loc-rows">${rows.map(({ i, locs }) => {
+        const p = i.productId && productById[i.productId];
+        const near1 = locs[0], open = openLoc === i.uid;
+        let right;
+        if (near1) right = `<button class="loc-near ${allKeys.has(near1.key) ? "all" : ""}" data-loc="${i.uid}" aria-expanded="${open}">
+            <span class="loc-ic" aria-hidden="true">${near1.icon}</span>
+            <span class="loc-txt"><small class="lbl">Closest</small><b>${esc(near1.name)}</b><small>${esc(subTown(near1))}</small></span>
+            <span class="loc-time"><b>${near1.d.approx ? "~" : ""}${esc(driveTime(near1.d.mins))}</b><small>${near1.d.km} km</small></span>
+            ${allKeys.has(near1.key) ? NEON : ""}
+            <span class="chev" aria-hidden="true">▾</span>
+          </button>`;
+        else if (i.section === "alcohol") right = `<div class="loc-near none">🍷 LCBO, The Beer Store and many grocery stores. Not mapped in the app yet.</div>`;
+        else if (i.section === "restaurants") right = `<div class="loc-near none">🍔 That's a restaurant. Tap it on the left to read about it.</div>`;
+        else right = `<div class="loc-near none">🤷 No place in the app sells this yet.</div>`;
+        return `<div class="locrow ${open ? "open" : ""}">
+          <div class="locrow-item">${thumb(p || { category: i.section }, "sm")}<span><b>${esc(i.q || i.name)}</b><small>${locs.length ? `${locs.length} place${locs.length === 1 ? "" : "s"}` : ""}</small></span></div>
+          ${right}
+          ${open && locs.length ? `<div class="loc-more">
+            <div class="loc-more-head">Closest places for <b>${esc(i.q || i.name)}</b></div>
+            ${locs.slice(0, 8).map((l, n) => locLine(l, n + 1, allKeys)).join("")}
+            ${locs.length > 8 ? `<p class="loc-more-foot">+ ${locs.length - 8} more farther away</p>` : ""}
+          </div>` : ""}
+        </div>`;
+      }).join("")}</div>` : ""}
+      <p class="footnote">The app doesn't see live stock. It goes by the kind of store: supermarkets carry almost everything, small independent grocers carry everything but fresh meat (some do have a meat counter), butchers carry meat, produce markets carry fruit and vegetables, Bulk Barn carries pantry food and snacks, and farms carry what they grow (in season). Call ahead for special cuts like skirt steak. ${here ? "Distances from you are straight-line estimates." : "Drive times are from downtown " + esc(HOME.name) + "."}</p>
+    </section>`;
+  }
+
   function renderList() {
     setHeader("Shopping list", false);
-    const options = layout.map(id => `<option value="${id}">${esc(sectionInfo(id).name)}</option>`).join("");
+    const todo = list.filter(i => !i.done);
+    const doneCount = list.length - todo.length;
+    const pct = list.length ? Math.round(doneCount / list.length * 100) : 0;
     let body;
     if (!list.length) {
-      body = `<div class="empty"><span class="big">🛒</span>Your list is empty.<br>Tap <b>+</b> on any product, or type an item above.</div>`;
+      body = `<div class="empty"><span class="big">🛒</span>Your list is empty.<br>Type what you need above, or tap <b>+</b> on any product.</div>`;
     } else {
       let step = 0;
       body = layout.map(sec => {
@@ -493,42 +771,49 @@
         step++;
         const s = sectionInfo(sec);
         return `<div class="aisle">
-          <h3><span class="step">${step}</span>${s.emoji} ${esc(s.name)}</h3>
-          <div class="items">${items.map(i => {
-            const p = i.productId && productById[i.productId];
-            return `<div class="item ${i.done ? "done" : ""}">
-              <input type="checkbox" id="i-${i.uid}" data-toggle="${i.uid}" ${i.done ? "checked" : ""}>
-              ${thumb(p || { category: i.section }, "sm")}
-              <label for="i-${i.uid}">${esc(p ? mainName(p) : i.name)}${p ? `<span class="sub">${esc(subName(p))}${p.usOwned ? " · ⚠ US-owned" : ""}</span>` : ""}</label>
-              <button class="remove" data-remove="${i.uid}" aria-label="Remove ${esc(i.name)}">×</button>
-            </div>`;
-          }).join("")}</div>
+          <h3><span class="step">${step}</span>${s.emoji} ${esc(s.name)} <span class="aisle-n">${items.filter(i => !i.done).length}</span></h3>
+          <div class="lcards">${items.map(listCard).join("")}</div>
         </div>`;
       }).join("");
-      const doneCount = list.filter(i => i.done).length;
-      if (doneCount) body += `<button class="btn secondary" data-clear-done>Clear ${doneCount} checked item${doneCount === 1 ? "" : "s"}</button>`;
+      body += `<div class="list-foot">
+        ${doneCount ? `<button class="btn secondary" data-clear-done>Clear ${doneCount} checked item${doneCount === 1 ? "" : "s"}</button>` : ""}
+        <button class="link-btn danger" data-clear-all>Start a new list</button>
+      </div>`;
     }
     app.innerHTML = `
-      <form class="add-row" id="addForm">
-        <input id="newItem" placeholder="Add an item" autocomplete="off" enterkeyhint="done">
-        <select id="newSection" aria-label="Store section">${options}</select>
-        <button type="submit">Add</button>
+      <form class="builder" id="buildForm">
+        <div class="builder-head">
+          <h2>✍️ What do you need?</h2>
+          <span>One item per line, or separate them with commas. We'll find the Canadian version and where to buy it.</span>
+        </div>
+        <textarea id="bulkItems" rows="${list.length ? 3 : 7}" placeholder="${list.length ? "Add more items…" : "tomatoes\npotatoes\nrice\nbeans\ncarrots\nskirt steak\nfrozen fruit"}" aria-label="Your shopping list"></textarea>
+        <div class="builder-foot">
+          <span class="hint">Amounts like "2 lbs" are skipped.</span>
+          <button type="submit" class="build-btn">${list.length ? "Add to my list" : "Build my list"} ✨</button>
+        </div>
       </form>
-      ${myStore && storeById[myStore] ? (() => {
-        const st = storeById[myStore], o = OWNERSHIP[st.ownership];
-        return `<div class="card mystore">
-          <span class="place-icon ${o.cls}" aria-hidden="true">🛒</span>
-          <div><small>Shopping at</small><b>${esc(st.name)}</b><small>${esc(st.town)} · ${esc(driveTime(st.mins))} · ${o.short}</small></div>
-          <a class="pbtn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${st.name}, ${st.address || ""}, ${st.town}, Ontario`)}" target="_blank" rel="noopener">🗺</a>
-          <button class="link-btn" data-go="#/local/stores">Change</button>
-        </div>`;
-      })() : `<button class="card mystore pick" data-go="#/local/stores"><span class="place-icon" aria-hidden="true">🛒</span><div><b>Pick your store</b><small>See who owns the grocery stores near ${esc(HOME.name)}</small></div><span class="chev" aria-hidden="true">›</span></button>`}
-      <div class="store-bar">
-        <span>Sorted in the order you walk the store</span>
-        <button class="link-btn" data-go="#/list/layout">Edit store order</button>
-      </div>
-      ${body}`;
+      ${list.length ? `<div class="lp-switch" role="tablist">
+        <button role="tab" data-lview="list" aria-selected="${listView === "list"}">📝 My list <span>${todo.length}</span></button>
+        <button role="tab" data-lview="loc" aria-selected="${listView === "loc"}">📍 Locations</button>
+      </div>` : ""}
+      <div class="lp ${list.length ? "" : "solo"}">
+        <section class="lp-list ${listView === "list" ? "show" : ""}" aria-label="Your list">
+          ${list.length ? `<div class="lp-head">
+            <h2>📝 My list</h2>
+            <span class="lp-sub">${doneCount} of ${list.length} in the cart</span>
+          </div>
+          <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
+          <div class="store-bar">
+            <span>In the order you walk the store</span>
+            <button class="link-btn" data-go="#/list/layout">Edit store order</button>
+          </div>` : ""}
+          ${body}
+        </section>
+        ${list.length ? locPanel(todo) : ""}
+      </div>`;
   }
+
+  function keepScroll(fn) { const y = window.scrollY, lp = document.querySelector(".lp-loc"), ly = lp ? lp.scrollTop : 0; fn(); window.scrollTo(0, y); const lp2 = document.querySelector(".lp-loc"); if (lp2) lp2.scrollTop = ly; }
 
   function renderLayout() {
     setHeader("Store order", true);
@@ -687,17 +972,23 @@
   });
 
   app.addEventListener("submit", e => {
-    if (e.target.id === "addForm") {
+    if (e.target.id === "buildForm") {
       e.preventDefault();
-      const input = $("#newItem");
-      const name = input.value.trim();
-      if (!name) return input.focus();
-      const section = $("#newSection").value;
-      list.push({ uid: Date.now().toString(36), productId: null, name, section, done: false });
+      const box = $("#bulkItems");
+      const lines = parseList(box.value);
+      if (!lines.length) { box.focus(); return toast("Type at least one item"); }
+      let added = 0, matched = 0;
+      for (const line of lines) {
+        const typed = pretty(line);
+        if (list.some(i => !i.done && (i.q || i.name).toLowerCase() === typed.toLowerCase())) continue;
+        const m = matchItem(line)[0];
+        list.push({ uid: newUid(), productId: m ? m.id : null, name: m ? mainName(m) : typed, q: typed, section: m ? m.category : "other", done: false });
+        added++; if (m) matched++;
+      }
       saveList();
+      listView = "list";
       renderList();
-      $("#newSection").value = section;
-      $("#newItem").focus();
+      toast(added ? `Added ${added} item${added === 1 ? "" : "s"}${matched < added ? `, ${added - matched} not in the catalog` : ""}` : "Already on your list");
     }
   });
 
@@ -705,12 +996,12 @@
     const t = e.target.dataset.toggle;
     if (t) {
       const item = list.find(i => i.uid === t);
-      if (item) { item.done = e.target.checked; saveList(); renderList(); }
+      if (item) { item.done = e.target.checked; saveList(); keepScroll(renderList); }
     }
   });
 
   document.addEventListener("click", e => {
-    const el = e.target.closest("[data-add],[data-open],[data-cat],[data-rating],[data-hideus],[data-go],[data-remove],[data-clear-done],[data-move],[data-reset-layout],[data-close],[data-range],[data-kind],[data-watchiowa],[data-owner],[data-mystore],.tab");
+    const el = e.target.closest("[data-add],[data-open],[data-cat],[data-rating],[data-hideus],[data-go],[data-remove],[data-clear-done],[data-move],[data-reset-layout],[data-close],[data-range],[data-kind],[data-watchiowa],[data-owner],[data-mystore],[data-loc],[data-pick],[data-choose],[data-skipus],[data-locate],[data-unlocate],[data-lview],[data-clear-all],.tab");
     if (!el) {
       if (e.target.id === "sheetBackdrop") closeSheet();
       return;
@@ -744,6 +1035,32 @@
       toast(myStore ? "Saved as your store" : "Removed");
       const y = window.scrollY; renderStores(); window.scrollTo(0, y);
     }
+    else if (d.loc !== undefined) { openLoc = openLoc === d.loc ? null : d.loc; keepScroll(renderList); }
+    else if (d.pick !== undefined) { pickFor = pickFor === d.pick ? null : d.pick; keepScroll(renderList); }
+    else if (d.choose !== undefined) {
+      const item = list.find(i => i.uid === d.choose), p = productById[d.pid];
+      if (item) {
+        item.productId = p ? p.id : null;
+        item.name = p ? mainName(p) : (item.q || item.name);
+        item.section = p ? p.category : "other";
+        saveList(); toast(p ? "Changed to " + mainName(p) : "Kept as typed");
+      }
+      pickFor = null; keepScroll(renderList);
+    }
+    else if (d.skipus !== undefined) { skipUSStores = !skipUSStores; store.set("skipUSStores", skipUSStores); keepScroll(renderList); }
+    else if (d.locate !== undefined) {
+      if (!navigator.geolocation) return toast("This browser can't share location");
+      toast("Finding you…");
+      navigator.geolocation.getCurrentPosition(pos => {
+        here = { lat: +pos.coords.latitude.toFixed(4), lng: +pos.coords.longitude.toFixed(4) };
+        store.set("here", here); toast("Sorted by distance from you"); keepScroll(renderList);
+      }, () => toast("Couldn't get your location"), { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+    }
+    else if (d.unlocate !== undefined) { here = null; store.set("here", null); toast("Back to downtown " + HOME.name); keepScroll(renderList); }
+    else if (d.lview !== undefined) { listView = d.lview; renderList(); }
+    else if (d.clearAll !== undefined) {
+      if (confirm("Start a new list? This removes every item on your current list.")) { list = []; openLoc = pickFor = null; saveList(); renderList(); toast("New list"); }
+    }
     else if (d.kind !== undefined) { near.kind = d.kind; renderLocal(); }
     else if (d.watchiowa !== undefined) { watchIowaOnly = d.watchiowa === "1"; renderWatch(); }
     else if (d.open !== undefined) openProduct(d.open);
@@ -754,7 +1071,7 @@
       closeSheet(); go(d.go);
       if (d.watch) setTimeout(() => document.getElementById("watch-" + d.watch)?.scrollIntoView({ block: "start" }), 50);
     }
-    else if (d.remove !== undefined) { list = list.filter(i => i.uid !== d.remove); saveList(); renderList(); }
+    else if (d.remove !== undefined) { list = list.filter(i => i.uid !== d.remove); saveList(); keepScroll(renderList); }
     else if (d.clearDone !== undefined) { list = list.filter(i => !i.done); saveList(); renderList(); toast("Cleared"); }
     else if (d.move !== undefined) {
       const i = +d.move, j = i + +d.dir;
@@ -797,6 +1114,7 @@
   function render() {
     const r = parseRoute();
     document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === r.tab));
+    document.body.classList.toggle("wide", r.page === "list");
     backTarget = r.page === "layout" ? "#/list" : "#/browse";
     if (r.page === "browse") renderBrowse();
     else if (r.page === "category") renderCategory(r.id);

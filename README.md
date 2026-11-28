@@ -21,9 +21,14 @@ It runs in any phone browser and can be installed on an iPhone like a regular ap
   Products sold there (like apples) show the same cards in their details.
 - **Grocery stores (Local tab):** 70 grocery stores, butchers and markets in Windsor and Essex County, each showing who owns
   it and where that company is based. Canadian chains are green, independents are blue and the 5 US-owned stores
-  (Walmart, Costco) are red. Filter by drive time and owner. Pick "My store" and it's pinned to the top of your shopping list.
+  (Walmart, Costco) are red. Filter by drive time and owner. Pick "My store" and your shopping list tells you whether it has everything.
 - **Did you know?** a different Canadian food fact each time you open the app
-- **Shopping list:** sorted in the order you walk through the store. You can change that order to match your own store. The list is saved on the phone.
+- **Shopping list:** type or paste your list (one item per line, or commas). Each item is matched to the Canadian version in the
+  catalog, shown as a card with a checkbox, and sorted in the order you walk through the store. Tap **Change** to pick a different match.
+  Beside it, the **Locations** panel shows the closest place for each item. Tap that card to see the next closest places. Any store or
+  farm that has *everything* still on your list is highlighted in green with a neon check. You can use your own location instead of
+  downtown Windsor, and skip US-owned stores. The app guesses what a store carries from the kind of store (supermarket, independent
+  grocer, butcher, produce market, Bulk Barn, farm); it doesn't see live stock. The list is saved on the phone.
 - **Works offline** once it has been opened once
 - **Scan:** placeholder for the barcode scanner (next phase)
 
