@@ -5,7 +5,7 @@ It runs in any phone browser and can be installed on an iPhone like a regular ap
 
 ## What's in it
 
-- **Browse:** 1,000 foods, drinks, brands and restaurants in 11 aisles (including Beer, Wine & Spirits and Restaurants & Takeout), with photos, search and rating filters.
+- **Browse:** 1,000 foods, drinks, brands and restaurants in 11 aisles (including Beer, Wine & Spirits and Restaurants & Takeout), with photos, search and rating filters. Inside each aisle you can tap a sub-category (like Condiments), then a finer type (like Hot sauce, BBQ & steak sauce), or switch to **Brands A–Z** to see every brand with who owns it.
   Canadian foods are rated by their label. Foods that can't come from Canada (bananas, coffee, black pepper, rice…) are marked
   🌍 Always imported, with where they usually come from, and 🇺🇸 when the US is a common source. A "Hide anything US" switch
   hides US-owned brands and US-grown imports.
@@ -70,7 +70,7 @@ when testing results come out.
 
 ## Adding product photos
 
-842 of the 1,000 products have photos: 361 package photos from Open Food Facts and 481 photos
+964 of the 1,000 products have photos: 373 package photos from Open Food Facts and 591 photos
 from Wikimedia Commons. The rest show a food icon until they get a photo. To add one:
 
 1. Find the product on [Open Food Facts](https://world.openfoodfacts.org) or take your own photo.

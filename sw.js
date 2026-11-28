@@ -2,7 +2,7 @@
    with no signal in the store.
    IMPORTANT: when you change any file, bump the version number below
    (v1 -> v2) so phones pick up the new version. */
-const CACHE = "ocanada-v42";
+const CACHE = "ocanada-v43";
 const FILES = [
   "./",
   "index.html",
@@ -12,6 +12,7 @@ const FILES = [
   "data/places.js",
   "data/watch.js",
   "data/stores.js",
+  "data/subtypes.js",
   "manifest.json",
   "icons/icon-180.png",
   "icons/icon-192.png",

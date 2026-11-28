@@ -139,17 +139,135 @@
   ];
 
   // Products in the same order as their category's groups, with a heading for each group.
-  function groupedRows(c, items) {
+  function groupedRows(c, items, links) {
     if (!items.length) return productRows(items);
     const groups = (c.groups || []).concat(items.map(p => p.group || "Other").filter(g => !(c.groups || []).includes(g)));
     return [...new Set(groups)].map(g => {
       const inG = items.filter(p => (p.group || "Other") === g);
-      return inG.length ? `<div class="group-title">${esc(g)} <span>${inG.length}</span></div>${productRows(inG)}` : "";
+      if (!inG.length) return "";
+      const title = links
+        ? `<button class="group-title group-link" data-grp="${esc(g)}">${esc(g)} <span>${inG.length}</span><em>${SUBS[g] ? subLabels(g).filter(l => countIn(inG, p => subOf(p) === l)).length + " types ›" : "›"}</em></button>`
+        : `<div class="group-title">${esc(g)} <span>${inG.length}</span></div>`;
+      return title + productRows(inG);
     }).join("");
   }
 
   function categoryResults(c) {
-    return groupedRows(c, PRODUCTS.filter(p => p.category === c.id && matches(p)));
+    if (catNav.cat !== c.id) Object.assign(catNav, { cat: c.id, group: "all", sub: "all" });
+    const items = PRODUCTS.filter(p => p.category === c.id && matches(p));
+    return catNavBar(c, items) + (catNav.mode === "brand" ? brandRows(items) : typeRows(c, items));
+  }
+
+  /* ---------- Sub-categories and brands inside an aisle ---------- */
+  const SUBS = window.SUBTYPES || {};
+  const catNav = { cat: null, group: "all", sub: "all", mode: store.get("catMode", "type") };
+  const subOf = p => {
+    const rules = SUBS[p.group];
+    if (!rules) return null;
+    const t = `${p.id} ${p.name} ${p.brand}`.toLowerCase();
+    return (rules.find(([, re]) => re.test(t)) || rules[rules.length - 1])[0];
+  };
+  const subLabels = g => [...new Set((SUBS[g] || []).map(([l]) => l))];
+  const countIn = (items, f) => items.filter(f).length;
+
+  // Brands A–Z: generic entries ("Various…", "Store brands", "Canadian goat farms") go in one pile at the end.
+  const GENERIC = /^(various|store brands|small canadian|canadian .*(farms|dairies|makers)|atlantic |windsor-essex|local )/i;
+  const brandKey = p => GENERIC.test(p.brand || "") || !p.brand ? "" : p.brand.trim();
+  const letterOf = b => { const ch = b.replace(/^the\s+/i, "").normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase(); return /[A-Z]/.test(ch) ? ch : "#"; };
+  const sortName = b => b.replace(/^the\s+/i, "").normalize("NFD").replace(/[^\p{L}\p{N} ]/gu, "").toLowerCase();
+
+  function catNavBar(c, items) {
+    const mode = catNav.mode;
+    let rows = "";
+    if (mode === "type") {
+      const groups = [...new Set((c.groups || []).concat(items.map(p => p.group || "Other")))].filter(g => countIn(items, p => (p.group || "Other") === g));
+      if (catNav.group !== "all" && !groups.includes(catNav.group)) catNav.group = "all";
+      rows += `<div class="chips subnav" role="group" aria-label="Sub-categories">
+        <button class="chip" data-grp="all" aria-pressed="${catNav.group === "all"}">All <span class="chip-n">${items.length}</span></button>
+        ${groups.map(g => `<button class="chip" data-grp="${esc(g)}" aria-pressed="${catNav.group === g}">${esc(g)} <span class="chip-n">${countIn(items, p => (p.group || "Other") === g)}</span></button>`).join("")}
+      </div>`;
+      if (catNav.group !== "all" && SUBS[catNav.group]) {
+        const inG = items.filter(p => p.group === catNav.group);
+        const subs = subLabels(catNav.group).filter(l => countIn(inG, p => subOf(p) === l));
+        if (catNav.sub !== "all" && !subs.includes(catNav.sub)) catNav.sub = "all";
+        rows += `<div class="chips subnav subnav2" role="group" aria-label="${esc(catNav.group)} types">
+          <button class="chip" data-sub="all" aria-pressed="${catNav.sub === "all"}">All ${esc(catNav.group.toLowerCase())}</button>
+          ${subs.map(l => `<button class="chip" data-sub="${esc(l)}" aria-pressed="${catNav.sub === l}">${esc(l)} <span class="chip-n">${countIn(inG, p => subOf(p) === l)}</span></button>`).join("")}
+        </div>`;
+      }
+    } else {
+      const letters = [...new Set(items.filter(brandKey).map(p => letterOf(brandKey(p))))].sort((a, b) => a === "#" ? 1 : b === "#" ? -1 : a.localeCompare(b));
+      const hasGeneric = items.some(p => !brandKey(p));
+      rows += `<div class="chips subnav letters" role="group" aria-label="Jump to letter">
+        ${letters.map(l => `<button class="chip" data-letter="${esc(l)}">${esc(l)}</button>`).join("")}
+        ${hasGeneric ? `<button class="chip" data-letter="generic">No brand</button>` : ""}
+      </div>`;
+    }
+    const nBrands = new Set(items.map(brandKey).filter(Boolean)).size;
+    return `<div class="catnav">
+      <div class="seg seg-sm" role="tablist" aria-label="Show this aisle">
+        <button class="seg-btn" role="tab" data-cmode="type" aria-selected="${mode === "type"}">🗂 By type</button>
+        <button class="seg-btn" role="tab" data-cmode="brand" aria-selected="${mode === "brand"}">🏷 Brands A–Z <span>${nBrands}</span></button>
+      </div>
+      ${rows}
+    </div>`;
+  }
+
+  function typeRows(c, items) {
+    if (catNav.group === "all") return groupedRows(c, items, true);
+    const inG = items.filter(p => (p.group || "Other") === catNav.group);
+    if (!SUBS[catNav.group]) return `<div class="group-title">${esc(catNav.group)} <span>${inG.length}</span></div>` + productRows(inG);
+    const labels = catNav.sub === "all" ? subLabels(catNav.group) : [catNav.sub];
+    const html = labels.map(l => {
+      const inS = inG.filter(p => subOf(p) === l);
+      return inS.length ? `<div class="group-title">${esc(l)} <span>${inS.length}</span></div>${productRows(inS)}` : "";
+    }).join("");
+    return html || productRows([]);
+  }
+
+  function ownerNote(p) {
+    if (p.ownerCountry === "Canada") return `<small class="own-ok">🍁 Canadian-owned</small>`;
+    if (p.usOwned) return `<small class="own-us">⚠ ${esc(p.owner)} (US)</small>`;
+    return p.owner && p.owner !== "Various" ? `<small>${esc(p.owner)}${p.ownerCountry ? ` (${esc(p.ownerCountry)})` : ""}</small>` : "";
+  }
+
+  function brandRows(items) {
+    if (!items.length) return productRows(items);
+    const byBrand = new Map();
+    for (const p of items) { const k = brandKey(p); if (!byBrand.has(k)) byBrand.set(k, []); byBrand.get(k).push(p); }
+    const named = [...byBrand.keys()].filter(Boolean).sort((a, b) => {
+      const la = letterOf(a), lb = letterOf(b);
+      if (la !== lb) return la === "#" ? 1 : lb === "#" ? -1 : la.localeCompare(lb);
+      return sortName(a).localeCompare(sortName(b));
+    });
+    let lastLetter = "";
+    const html = named.map(b => {
+      const ps = byBrand.get(b), l = letterOf(b);
+      const head = l !== lastLetter ? `<div class="letter-head" id="letter-${esc(l)}">${esc(l)}</div>` : "";
+      lastLetter = l;
+      return `${head}<div class="group-title brand-title">${esc(b)} <span>${ps.length}</span>${ownerNote(ps[0])}</div>${productRows(ps)}`;
+    }).join("");
+    const generic = byBrand.get("");
+    return html + (generic ? `<div class="letter-head" id="letter-generic">No brand / any brand</div>
+      <p class="footnote" style="margin-top:0">Fresh foods and items sold under many names.</p>${productRows(generic)}` : "");
+  }
+
+  // On phones each chip row scrolls sideways: bring the chosen chip into view.
+  function showPicked() {
+    document.querySelectorAll(".subnav").forEach(row => {
+      const on = row.querySelector('.chip[aria-pressed="true"]');
+      if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2;
+    });
+  }
+
+  function refreshCategory() {
+    const r = parseRoute(), c = catById[r.id], res = $("#results");
+    if (!c || !res) return;
+    res.innerHTML = categoryResults(c);
+    showPicked();
+    // If the list was scrolled, jump back so the new list starts right under the bar.
+    const top = res.getBoundingClientRect().top - $(".topbar").offsetHeight;
+    if (top < 0) window.scrollTo(0, window.scrollY + top);
   }
 
   /* ---------- Farms, orchards and markets near Windsor ---------- */
@@ -370,12 +488,13 @@
     const c = catById[id];
     if (!c) return go("#/browse");
     setHeader(`${c.emoji} ${esc(c.name)}`, true);
-    const tips = (c.tips || []).length ? `<details class="card tips" open>
+    const tips = (c.tips || []).length ? `<details class="card tips">
         <summary>🍁 Buying Canadian ${esc(c.name.toLowerCase())}: ${c.tips.length} tips</summary>
         <ul>${c.tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul>
       </details>` : "";
     app.innerHTML = searchBox(`Search ${c.name.toLowerCase()}`) + filterChips() + tips +
       `<div id="results">${categoryResults(c)}</div>`;
+    showPicked();
   }
 
   function renderWatch() {
@@ -1003,7 +1122,7 @@
   });
 
   document.addEventListener("click", e => {
-    const el = e.target.closest("[data-add],[data-open],[data-cat],[data-rating],[data-hideus],[data-go],[data-remove],[data-clear-done],[data-move],[data-reset-layout],[data-close],[data-range],[data-kind],[data-watchiowa],[data-owner],[data-mystore],[data-loc],[data-pick],[data-choose],[data-skipus],[data-locate],[data-unlocate],[data-lview],[data-clear-all],.tab");
+    const el = e.target.closest("[data-add],[data-open],[data-cat],[data-grp],[data-sub],[data-cmode],[data-letter],[data-rating],[data-hideus],[data-go],[data-remove],[data-clear-done],[data-move],[data-reset-layout],[data-close],[data-range],[data-kind],[data-watchiowa],[data-owner],[data-mystore],[data-loc],[data-pick],[data-choose],[data-skipus],[data-locate],[data-unlocate],[data-lview],[data-clear-all],.tab");
     if (!el) {
       if (e.target.id === "sheetBackdrop") closeSheet();
       return;
@@ -1067,6 +1186,15 @@
     else if (d.watchiowa !== undefined) { watchIowaOnly = d.watchiowa === "1"; renderWatch(); }
     else if (d.open !== undefined) openProduct(d.open);
     else if (d.cat !== undefined) { filters.query = ""; go("#/category/" + d.cat); }
+    else if (d.grp !== undefined) { catNav.group = d.grp; catNav.sub = "all"; refreshCategory(); }
+    else if (d.sub !== undefined) { catNav.sub = d.sub; refreshCategory(); }
+    else if (d.cmode !== undefined) { catNav.mode = d.cmode; store.set("catMode", d.cmode); refreshCategory(); }
+    else if (d.letter !== undefined) {
+      const t = document.getElementById("letter-" + d.letter);
+      const nav = $(".catnav"), pinned = nav && getComputedStyle(nav).position === "sticky";
+      const above = $(".topbar").offsetHeight + (pinned ? nav.offsetHeight : 0) + 8;
+      if (t) window.scrollTo({ top: window.scrollY + t.getBoundingClientRect().top - above, behavior: "smooth" });
+    }
     else if (d.rating !== undefined) { filters.rating = d.rating; refreshResults(); }
     else if (d.hideus !== undefined) { filters.hideUS = !filters.hideUS; store.set("hideUS", filters.hideUS); refreshResults(); }
     else if (d.go !== undefined) {
