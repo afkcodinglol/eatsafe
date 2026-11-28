@@ -5,7 +5,10 @@ It runs in any phone browser and can be installed on an iPhone like a regular ap
 
 ## What's in it
 
-- **Browse:** 169 Canadian foods and brands in 9 grocery categories, with photos, search, rating filters and a "Hide US-owned" switch
+- **Browse:** 375 foods, drinks and brands in 10 aisles (including Beer, Wine & Spirits), with photos, search and rating filters.
+  Canadian foods are rated by their label. Foods that can't come from Canada (bananas, coffee, black pepper, rice…) are marked
+  🌍 Always imported, with where they usually come from, and 🇺🇸 when the US is a common source. A "Hide anything US" switch
+  hides US-owned brands and US-grown imports.
 - **Category pages:** buying-Canadian tips for each aisle, and products grouped under headings (Fruit, Berries, Vegetables…)
 - **Product details:** rating, who owns the brand, the owner's country, where it's from, when it's in season, what to look for on the label, and Canadian-owned alternatives for US-owned brands
 - **Ingredient watch:** 13 ingredients that often come from the US (corn sweeteners, soy, pork, eggs, peanuts…), what
@@ -37,7 +40,7 @@ It runs in any phone browser and can be installed on an iPhone like a regular ap
 
 ## Before you share it
 
-The 169 products are a starting point from general knowledge and **none have been checked yet**. Companies get bought and sold, so ownership can change. They all show
+The 375 products are a starting point from general knowledge and **none have been checked yet**. Companies get bought and sold, so ownership can change. They all show
 "Needs checking" in the app. For each one, check the package and the company's website, then
 fill in `source` (a link) and `checked` (the date) in `data/products.js`.
 
@@ -62,7 +65,7 @@ when testing results come out.
 
 ## Adding product photos
 
-165 of the 169 products have photos: 59 package photos from Open Food Facts and 106 photos
+165 of the 375 products have photos (the newest ones don't yet): 59 package photos from Open Food Facts and 106 photos
 from Wikimedia Commons. The rest show a food icon until they get a photo. To add one:
 
 1. Find the product on [Open Food Facts](https://world.openfoodfacts.org) or take your own photo.

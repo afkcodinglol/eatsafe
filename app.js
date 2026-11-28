@@ -24,7 +24,9 @@
     product:  { label: "Product of Canada", icon: "🍁🍁", cls: "pofc",
       about: "Meets the legal \"Product of Canada\" label. Small amounts of minor ingredients like spices may still be imported." },
     made:     { label: "Made in Canada", icon: "🍁", cls: "made",
-      about: "Made or packed here, but some ingredients are imported." }
+      about: "Made or packed here, but some ingredients are imported." },
+    imported: { label: "Always imported", icon: "🌍", cls: "imported",
+      about: "This can't be grown or made in Canada, or the brand only makes it elsewhere. Check where it's from on the label, and pick a non-US country or a Canadian-owned brand when you can." }
   };
 
   /* ---------- Saved data (kept on this phone only) ---------- */
@@ -98,16 +100,17 @@
     const r = RATINGS[p.rating];
     let html = r ? `<span class="tag ${r.cls}">${r.icon} ${r.label}</span>` : "";
     if (p.usOwned) html += `<span class="tag warn">⚠ US-owned</span>`;
+    if (p.usSource) html += `<span class="tag warn">🇺🇸 Often from the US</span>`;
     if (!p.checked) html += `<span class="tag check">Needs checking</span>`;
     return html;
   }
 
   function matches(p) {
-    if (filters.hideUS && p.usOwned) return false;
+    if (filters.hideUS && (p.usOwned || p.usSource)) return false;
     if (filters.rating !== "all" && p.rating !== filters.rating) return false;
     const q = filters.query.trim().toLowerCase();
     if (!q) return true;
-    return [p.name, p.brand, p.owner, p.province, p.group, sectionInfo(p.category).name]
+    return [p.name, p.brand, p.owner, p.province, p.group, p.origins, sectionInfo(p.category).name]
       .some(f => String(f || "").toLowerCase().includes(q));
   }
 
@@ -292,10 +295,10 @@
   }
 
   function filterChips() {
-    const opts = [["all", "All"], ["verified", "🍁🍁🍁 Verified"], ["product", "🍁🍁 Product of Canada"], ["made", "🍁 Made in Canada"]];
+    const opts = [["all", "All"], ["verified", "🍁🍁🍁 Verified"], ["product", "🍁🍁 Product of Canada"], ["made", "🍁 Made in Canada"], ["imported", "🌍 Always imported"]];
     return `<div class="chips" role="group" aria-label="Filter">
       ${opts.map(([v, l]) => `<button class="chip" data-rating="${v}" aria-pressed="${filters.rating === v}">${l}</button>`).join("")}
-      <button class="chip" data-hideus aria-pressed="${filters.hideUS}">Hide US-owned</button>
+      <button class="chip" data-hideus aria-pressed="${filters.hideUS}">Hide anything US</button>
     </div>`;
   }
 
@@ -310,6 +313,7 @@
           <div class="name">${esc(mainName(p))}</div>
           <div class="brand">${esc(subName(p))}</div>
           ${p.province || p.season ? `<div class="where">${p.province ? `📍 ${esc(p.province)}` : ""}${p.province && p.season ? " · " : ""}${p.season ? `🗓 ${esc(p.season)}` : ""}</div>` : ""}
+          ${p.origins ? `<div class="where">🌍 ${esc(p.origins)}</div>` : ""}
           ${placesFor(p.id).length ? `<div class="near">🚗 ${placesFor(p.id).length} place${placesFor(p.id).length === 1 ? "" : "s"} near ${esc(HOME.name)}</div>` : ""}
           <div class="tags">${tags(p)}</div>
         </div>
@@ -356,7 +360,7 @@
             <small class="count">${inCat.length} product${inCat.length === 1 ? "" : "s"}</small>
           </button>`;
         }).join("")}</div>
-        <p class="footnote">${usCount} of these are made in Canada by American-owned companies and are marked ⚠. Tap <b>Hide US-owned</b> to hide them.</p>`;
+        <p class="footnote">${usCount} of these belong to American-owned companies (marked ⚠) and ${PRODUCTS.filter(p => p.usSource).length} are often grown or made in the US (marked 🇺🇸). Tap <b>Hide anything US</b> to hide them all.</p>`;
     }
     app.innerHTML = searchBox("Search brands and foods") + filterChips() + `<div id="results">${body}</div>`;
   }
@@ -560,6 +564,7 @@
         <div class="legend">
           ${Object.values(RATINGS).map(r => `<div><span class="tag ${r.cls}">${r.icon} ${r.label}</span><p>${esc(r.about)}</p></div>`).join("")}
           <div><span class="tag warn">⚠ US-owned</span><p>Made in Canada, but the brand is owned by an American company.</p></div>
+          <div><span class="tag warn">🇺🇸 Often from the US</span><p>Always imported, and the US is one of the usual sources. Read the label for the country.</p></div>
           <div><span class="tag check">Needs checking</span><p>Not confirmed against the label yet. Check the package before you buy.</p></div>
         </div>
       </div>
@@ -599,6 +604,7 @@
       ["Owned by", p.owner],
       ["Owner's country", p.ownerCountry],
       ["Where it's from", p.province],
+      ["Usually from", p.origins],
       ["In season", p.season],
       ["Last checked", p.checked || "Not yet"]
     ].filter(([, v]) => v);
