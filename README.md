@@ -65,7 +65,7 @@ when testing results come out.
 
 ## Adding product photos
 
-165 of the 375 products have photos (the newest ones don't yet): 59 package photos from Open Food Facts and 106 photos
+357 of the 375 products have photos: 118 package photos from Open Food Facts and 239 photos
 from Wikimedia Commons. The rest show a food icon until they get a photo. To add one:
 
 1. Find the product on [Open Food Facts](https://world.openfoodfacts.org) or take your own photo.
