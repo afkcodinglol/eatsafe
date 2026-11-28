@@ -99,6 +99,7 @@
   function tags(p) {
     const r = RATINGS[p.rating];
     let html = r ? `<span class="tag ${r.cls}">${r.icon} ${r.label}</span>` : "";
+    if (!r && p.ownerCountry === "Canada") html += `<span class="tag verified">🍁 Canadian-owned</span>`;
     if (p.usOwned) html += `<span class="tag warn">⚠ US-owned</span>`;
     if (p.usSource) html += `<span class="tag warn">🇺🇸 Often from the US</span>`;
     if (!p.checked) html += `<span class="tag check">Needs checking</span>`;
