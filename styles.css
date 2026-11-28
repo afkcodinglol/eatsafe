@@ -670,3 +670,65 @@ body.wide main { max-width: 1180px; }
 @media (min-width: 640px) {
   .catnav { position: static; margin: 8px 0 0; padding: 10px 0 2px; }
 }
+
+/* ---------- Aisle tiles, breadcrumbs, compact rows, owners ---------- */
+.navrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 0 8px; min-height: 34px; }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
+.crumbs button { border: 0; background: none; padding: 2px 0; color: var(--red); font-weight: 600; cursor: pointer; font-size: 13px; }
+.crumbs button:hover { text-decoration: underline; }
+.crumbs b { color: var(--text); }
+.mini-toggle {
+  flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 8px;
+  padding: 4px 9px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.mini-toggle[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+.catnav .seg-btn span { margin-left: 2px; }
+
+.subtiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+@media (min-width: 560px) { .subtiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.subtile {
+  display: flex; flex-direction: column; text-align: left; padding: 0; overflow: hidden; cursor: pointer;
+  border: 1px solid var(--line); background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow);
+  transition: transform .12s, box-shadow .12s;
+}
+.subtile:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+.subtile:active { transform: scale(.98); }
+.mosaic { display: grid; gap: 2px; aspect-ratio: 4 / 3; background: var(--line); }
+.mosaic.n2 { grid-template-columns: 1fr 1fr; }
+.mosaic.n3 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.mosaic.n3 .thumb:first-child { grid-row: span 2; }
+.mosaic.n4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.mosaic .thumb { width: 100%; height: 100%; border-radius: 0; font-size: 34px; min-height: 0; }
+.mosaic.n1 .thumb { font-size: 48px; }
+.subtile-txt { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 12px; }
+.subtile-txt strong { font-size: 15px; line-height: 1.25; }
+.subtile-txt small { font-size: 12px; color: var(--muted); }
+.subtile-txt .ca { color: var(--green); font-weight: 600; }
+.subtile-extra { color: var(--red) !important; font-weight: 600; }
+.subtile.everything { border-style: dashed; }
+.subtile.everything .mosaic { opacity: .75; }
+
+.products.compact {
+  gap: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow); overflow: hidden;
+}
+.prow { border: 0; border-radius: 0; box-shadow: none; padding: 7px 10px; gap: 10px; border-bottom: 1px solid var(--line); }
+.prow:last-child { border-bottom: 0; }
+.prow:hover { background: rgba(127,127,127,.06); }
+.prow .name, .prow .brand { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prow .name { font-size: 14px; }
+.prow .brand { font-size: 12px; }
+.prow .add-btn { width: 32px; height: 32px; font-size: 17px; }
+.cflags { flex: none; display: flex; gap: 3px; font-size: 12px; white-space: nowrap; }
+.cf { padding: 1px 5px; border-radius: 99px; background: var(--line); }
+.cf-verified, .cf-pofc { background: var(--green-soft); }
+.cf-made { background: var(--amber-soft); }
+.cf-us { background: rgba(217, 130, 43, .2); }
+
+.owner-head { margin: 22px 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); border-left-width: 5px; }
+.owner-head.own-ca { border-left-color: var(--green); }
+.owner-head.own-us { border-left-color: #d9822b; }
+.owner-head.own-other { border-left-color: #5b8fd9; }
+.owner-name { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 16px; }
+.owner-name small { font-size: 12px; color: var(--muted); font-weight: 600; }
+.owner-sum { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); line-height: 1.4; }

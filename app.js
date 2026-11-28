@@ -138,29 +138,11 @@
     "Most pick-your-own apple orchards around Windsor open in early September. Check the Local tab for drive times."
   ];
 
-  // Products in the same order as their category's groups, with a heading for each group.
-  function groupedRows(c, items, links) {
-    if (!items.length) return productRows(items);
-    const groups = (c.groups || []).concat(items.map(p => p.group || "Other").filter(g => !(c.groups || []).includes(g)));
-    return [...new Set(groups)].map(g => {
-      const inG = items.filter(p => (p.group || "Other") === g);
-      if (!inG.length) return "";
-      const title = links
-        ? `<button class="group-title group-link" data-grp="${esc(g)}">${esc(g)} <span>${inG.length}</span><em>${SUBS[g] ? subLabels(g).filter(l => countIn(inG, p => subOf(p) === l)).length + " types ›" : "›"}</em></button>`
-        : `<div class="group-title">${esc(g)} <span>${inG.length}</span></div>`;
-      return title + productRows(inG);
-    }).join("");
-  }
-
-  function categoryResults(c) {
-    if (catNav.cat !== c.id) Object.assign(catNav, { cat: c.id, group: "all", sub: "all" });
-    const items = PRODUCTS.filter(p => p.category === c.id && matches(p));
-    return catNavBar(c, items) + (catNav.mode === "brand" ? brandRows(items) : typeRows(c, items));
-  }
-
-  /* ---------- Sub-categories and brands inside an aisle ---------- */
+  /* ---------- Inside an aisle: tiles, types, brands and owners ---------- */
   const SUBS = window.SUBTYPES || {};
-  const catNav = { cat: null, group: "all", sub: "all", mode: store.get("catMode", "type") };
+  const catNav = { cat: null, group: "all", sub: "all", mode: store.get("catMode", "type"), ownf: "all" };
+  let compact = store.get("compact", false);
+  const grp = p => p.group || "Other";
   const subOf = p => {
     const rules = SUBS[p.group];
     if (!rules) return null;
@@ -169,61 +151,144 @@
   };
   const subLabels = g => [...new Set((SUBS[g] || []).map(([l]) => l))];
   const countIn = (items, f) => items.filter(f).length;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  // "#/category/pantry/Condiments/Jam%20%26%20spreads": the aisle, then the group, then the type.
+  const catHash = (id, g, s) => "#/category/" + id +
+    (g && g !== "all" ? "/" + encodeURIComponent(g) + (s && s !== "all" ? "/" + encodeURIComponent(s) : "") : "");
 
-  // Brands A–Z: generic entries ("Various…", "Store brands", "Canadian goat farms") go in one pile at the end.
-  const GENERIC = /^(various|store brands|small canadian|canadian .*(farms|dairies|makers)|atlantic |windsor-essex|local )/i;
-  const brandKey = p => GENERIC.test(p.brand || "") || !p.brand ? "" : p.brand.trim();
-  const letterOf = b => { const ch = b.replace(/^the\s+/i, "").normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase(); return /[A-Z]/.test(ch) ? ch : "#"; };
-  const sortName = b => b.replace(/^the\s+/i, "").normalize("NFD").replace(/[^\p{L}\p{N} ]/gu, "").toLowerCase();
+  // Most Canadian first: Verified, Product of Canada, Made in Canada, then unknown, then imported.
+  // American-owned brands and US-grown items sink to the bottom.
+  const RANK = { verified: 0, product: 1, made: 2, "": 3, imported: 4 };
+  const canRank = p => (RANK[p.rating] ?? 3) - (!p.rating && p.ownerCountry === "Canada" ? 1 : 0) + (p.usOwned ? 10 : 0) + (p.usSource ? 5 : 0);
+  const byCanadian = (a, b) => canRank(a) - canRank(b);
+  const isCanadianPick = p => !p.usOwned && (["verified", "product", "made"].includes(p.rating) || (!p.rating && p.ownerCountry === "Canada"));
+
+  function groupsOf(c, items) {
+    return [...new Set((c.groups || []).concat(items.map(grp)))].filter(g => items.some(p => grp(p) === g));
+  }
+
+  // Products in the same order as their category's groups, with a heading for each group.
+  function groupedRows(c, items, links) {
+    if (!items.length) return productRows(items);
+    return groupsOf(c, items).map(g => {
+      const inG = items.filter(p => grp(p) === g);
+      const title = links
+        ? `<button class="group-title group-link" data-go="${catHash(c.id, g)}">${esc(g)} <span>${inG.length}</span><em>Open ›</em></button>`
+        : `<div class="group-title">${esc(g)} <span>${inG.length}</span></div>`;
+      return title + productRows(inG);
+    }).join("");
+  }
+
+  // Up to four photos in a square, food photos first.
+  function mosaic(ps) {
+    const pics = ps.filter(p => p.image).sort((a, b) => (isGeneric(b) - isGeneric(a)) || byCanadian(a, b)).slice(0, 4);
+    if (!pics.length) return `<span class="mosaic n1">${thumb(ps[0])}</span>`;
+    return `<span class="mosaic n${pics.length}">${pics.map(p => thumb(p)).join("")}</span>`;
+  }
+  function subTile(label, ps, hash, extra, cls) {
+    const ca = ps.filter(isCanadianPick).length;
+    return `<button class="subtile ${cls || ""}" data-go="${hash}">
+      ${mosaic(ps)}
+      <span class="subtile-txt"><strong>${esc(label)}</strong>
+        <small>${plural(ps.length, "item")}${ca ? ` · <b class="ca">🍁 ${ca} Canadian</b>` : ""}</small>
+        ${extra ? `<small class="subtile-extra">${esc(extra)} ›</small>` : ""}</span>
+    </button>`;
+  }
+
+  function categoryResults(c) {
+    const items = PRODUCTS.filter(p => p.category === c.id && matches(p)).sort(byCanadian);
+    const body = catNav.mode === "brand" ? brandRows(items) : catNav.mode === "owner" ? ownerRows(items) : typeRows(c, items);
+    return catNavBar(c, items) + body;
+  }
 
   function catNavBar(c, items) {
-    const mode = catNav.mode;
+    const { mode, group: g, sub: s } = catNav;
     let rows = "";
     if (mode === "type") {
-      const groups = [...new Set((c.groups || []).concat(items.map(p => p.group || "Other")))].filter(g => countIn(items, p => (p.group || "Other") === g));
-      if (catNav.group !== "all" && !groups.includes(catNav.group)) catNav.group = "all";
-      rows += `<div class="chips subnav" role="group" aria-label="Sub-categories">
-        <button class="chip" data-grp="all" aria-pressed="${catNav.group === "all"}">All <span class="chip-n">${items.length}</span></button>
-        ${groups.map(g => `<button class="chip" data-grp="${esc(g)}" aria-pressed="${catNav.group === g}">${esc(g)} <span class="chip-n">${countIn(items, p => (p.group || "Other") === g)}</span></button>`).join("")}
-      </div>`;
-      if (catNav.group !== "all" && SUBS[catNav.group]) {
-        const inG = items.filter(p => p.group === catNav.group);
-        const subs = subLabels(catNav.group).filter(l => countIn(inG, p => subOf(p) === l));
-        if (catNav.sub !== "all" && !subs.includes(catNav.sub)) catNav.sub = "all";
-        rows += `<div class="chips subnav subnav2" role="group" aria-label="${esc(catNav.group)} types">
-          <button class="chip" data-sub="all" aria-pressed="${catNav.sub === "all"}">All ${esc(catNav.group.toLowerCase())}</button>
-          ${subs.map(l => `<button class="chip" data-sub="${esc(l)}" aria-pressed="${catNav.sub === l}">${esc(l)} <span class="chip-n">${countIn(inG, p => subOf(p) === l)}</span></button>`).join("")}
+      // The tiles do the work on the aisle's front page; inside a group, its types sit in one row.
+      // Groups without types get a row of their neighbours instead, to hop sideways.
+      if (g !== "all" && g !== "*" && !SUBS[g]) {
+        const groups = groupsOf(c, items);
+        rows += `<div class="chips subnav" role="group" aria-label="Sub-categories">
+          ${groups.map(x => `<button class="chip" data-go="${catHash(c.id, x)}" aria-pressed="${g === x}">${esc(x)} <span class="chip-n">${countIn(items, p => grp(p) === x)}</span></button>`).join("")}
         </div>`;
       }
-    } else {
+      if (SUBS[g]) {
+        const inG = items.filter(p => grp(p) === g);
+        const subs = subLabels(g).filter(l => inG.some(p => subOf(p) === l));
+        rows += `<div class="chips subnav subnav2" role="group" aria-label="${esc(g)} types">
+          <button class="chip" data-go="${catHash(c.id, g)}" aria-pressed="${s === "all"}">All ${esc(g.toLowerCase())}</button>
+          ${subs.map(l => `<button class="chip" data-go="${catHash(c.id, g, l)}" aria-pressed="${s === l}">${esc(l)} <span class="chip-n">${countIn(inG, p => subOf(p) === l)}</span></button>`).join("")}
+        </div>`;
+      }
+    } else if (mode === "brand") {
       const letters = [...new Set(items.filter(brandKey).map(p => letterOf(brandKey(p))))].sort((a, b) => a === "#" ? 1 : b === "#" ? -1 : a.localeCompare(b));
-      const hasGeneric = items.some(p => !brandKey(p));
       rows += `<div class="chips subnav letters" role="group" aria-label="Jump to letter">
         ${letters.map(l => `<button class="chip" data-letter="${esc(l)}">${esc(l)}</button>`).join("")}
-        ${hasGeneric ? `<button class="chip" data-letter="generic">No brand</button>` : ""}
+        ${items.some(p => !brandKey(p)) ? `<button class="chip" data-letter="generic">No brand</button>` : ""}
+      </div>`;
+    } else {
+      rows += `<div class="chips subnav" role="group" aria-label="Who owns it">
+        ${OWNER_KINDS.map(([k, l]) => {
+          const n = k === "all" ? items.length : countIn(items, p => ownerKind(p) === k);
+          return n || k === "all" ? `<button class="chip" data-ownf="${k}" aria-pressed="${catNav.ownf === k}">${l} <span class="chip-n">${n}</span></button>` : "";
+        }).join("")}
       </div>`;
     }
+    // Where you are: Pantry › Condiments › Jam & spreads
+    const crumbs = mode === "type" && g !== "all"
+      ? `<nav class="crumbs" aria-label="You are here"><button data-go="${catHash(c.id)}">${esc(c.name)}</button>
+          › ${s === "all" ? `<b>${esc(g === "*" ? "Everything" : g)}</b>` : `<button data-go="${catHash(c.id, g)}">${esc(g)}</button> › <b>${esc(s === "*" ? "All" : s)}</b>`}</nav>`
+      : `<span class="crumbs">${plural(items.length, "item")}, most Canadian first</span>`;
     const nBrands = new Set(items.map(brandKey).filter(Boolean)).size;
+    const nOwners = new Set(items.map(ownerKey).filter(Boolean)).size;
     return `<div class="catnav">
       <div class="seg seg-sm" role="tablist" aria-label="Show this aisle">
         <button class="seg-btn" role="tab" data-cmode="type" aria-selected="${mode === "type"}">🗂 By type</button>
-        <button class="seg-btn" role="tab" data-cmode="brand" aria-selected="${mode === "brand"}">🏷 Brands A–Z <span>${nBrands}</span></button>
+        <button class="seg-btn" role="tab" data-cmode="brand" aria-selected="${mode === "brand"}">🏷 Brands <span>${nBrands}</span></button>
+        <button class="seg-btn" role="tab" data-cmode="owner" aria-selected="${mode === "owner"}">🏢 Owners <span>${nOwners}</span></button>
       </div>
       ${rows}
+      <div class="navrow">${crumbs}
+        <button class="mini-toggle" data-compact aria-pressed="${compact}" title="Show products as slim rows">▤ Compact</button>
+      </div>
     </div>`;
   }
 
   function typeRows(c, items) {
-    if (catNav.group === "all") return groupedRows(c, items, true);
-    const inG = items.filter(p => (p.group || "Other") === catNav.group);
-    if (!SUBS[catNav.group]) return `<div class="group-title">${esc(catNav.group)} <span>${inG.length}</span></div>` + productRows(inG);
-    const labels = catNav.sub === "all" ? subLabels(catNav.group) : [catNav.sub];
-    const html = labels.map(l => {
+    const { group: g, sub: s } = catNav, searching = !!filters.query.trim();
+    if (!items.length) return productRows(items);
+    if (g === "all") {
+      if (searching) return groupedRows(c, items, true);
+      return `<div class="subtiles">${groupsOf(c, items).map(x => {
+        const inG = items.filter(p => grp(p) === x);
+        const n = SUBS[x] ? subLabels(x).filter(l => inG.some(p => subOf(p) === l)).length : 0;
+        return subTile(x, inG, catHash(c.id, x), n > 1 ? n + " types" : "");
+      }).join("")}
+        ${subTile("Everything in " + c.name, items, catHash(c.id, "*"), "See the full list", "everything")}</div>`;
+    }
+    if (g === "*") return groupedRows(c, items, true);
+    const inG = items.filter(p => grp(p) === g);
+    if (!inG.length) return productRows([]);
+    if (!SUBS[g]) return `<div class="group-title">${esc(g)} <span>${inG.length}</span></div>` + productRows(inG);
+    const labels = subLabels(g).filter(l => inG.some(p => subOf(p) === l));
+    if (s === "all" && !searching) {
+      return `<div class="subtiles">${labels.map(l => subTile(l, inG.filter(p => subOf(p) === l), catHash(c.id, g, l))).join("")}
+        ${subTile("All " + g.toLowerCase(), inG, catHash(c.id, g, "*"), "See the full list", "everything")}</div>`;
+    }
+    const show = s === "all" || s === "*" ? labels : [s];
+    const html = show.map(l => {
       const inS = inG.filter(p => subOf(p) === l);
       return inS.length ? `<div class="group-title">${esc(l)} <span>${inS.length}</span></div>${productRows(inS)}` : "";
     }).join("");
     return html || productRows([]);
   }
+
+  /* Brands A–Z: generic entries ("Various…", "Store brands", "Canadian goat farms") go in one pile at the end. */
+  const GENERIC = /^(various|store brands|small canadian|canadian .*(farms|dairies|makers)|atlantic |windsor-essex|local )/i;
+  const brandKey = p => GENERIC.test(p.brand || "") || !p.brand ? "" : p.brand.trim();
+  const letterOf = b => { const ch = b.replace(/^the\s+/i, "").normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").charAt(0).toUpperCase(); return /[A-Z]/.test(ch) ? ch : "#"; };
+  const sortName = b => b.replace(/^the\s+/i, "").normalize("NFD").replace(/[^\p{L}\p{N} ]/gu, "").toLowerCase();
 
   function ownerNote(p) {
     if (p.ownerCountry === "Canada") return `<small class="own-ok">🍁 Canadian-owned</small>`;
@@ -250,6 +315,40 @@
     const generic = byBrand.get("");
     return html + (generic ? `<div class="letter-head" id="letter-generic">No brand / any brand</div>
       <p class="footnote" style="margin-top:0">Fresh foods and items sold under many names.</p>${productRows(generic)}` : "");
+  }
+
+  /* By owner: brands grouped under the company that owns them. */
+  const OWNER_KINDS = [["all", "All"], ["ca", "🍁 Canadian"], ["us", "⚠ American"], ["other", "🌍 Other countries"], ["various", "Many owners"]];
+  const ownerName = p => (p.owner || "").replace(/\s*\([^)]*\)/g, "").trim();
+  const ownerKey = p => {
+    const o = ownerName(p);
+    if (!o || /^(various|unclear|several|many)/i.test(o)) return "";
+    return o.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+      .replace(/\b(the|inc|ltd|limited|corp|corporation|company|co|group|canada|dairy cooperative|cooperative|co-op)\b\.?/g, "")
+      .replace(/[^a-z0-9/&]+/g, " ").trim();
+  };
+  const ownerKind = p => !ownerKey(p) ? "various" : p.ownerCountry === "Canada" ? "ca" : (p.usOwned || p.ownerCountry === "United States") ? "us" : "other";
+  const KIND_FLAG = { ca: "🍁", us: "⚠", other: "🌍", various: "" };
+
+  function ownerRows(items) {
+    const shown = catNav.ownf === "all" ? items : items.filter(p => ownerKind(p) === catNav.ownf);
+    if (!shown.length) return productRows([]);
+    const byOwner = new Map();
+    for (const p of shown) { const k = ownerKey(p); if (!byOwner.has(k)) byOwner.set(k, []); byOwner.get(k).push(p); }
+    const owners = [...byOwner.keys()].filter(Boolean).sort((a, b) => byOwner.get(b).length - byOwner.get(a).length || a.localeCompare(b));
+    const section = (ps, title, kind, country) => {
+      const brands = [...new Set(ps.map(brandKey).filter(Boolean))];
+      return `<div class="owner-head own-${kind}">
+          <div class="owner-name">${KIND_FLAG[kind] ? `<span aria-hidden="true">${KIND_FLAG[kind]}</span>` : ""}<b>${esc(title)}</b>${country ? `<small>${esc(country)}</small>` : ""}</div>
+          <small class="owner-sum">${brands.length ? plural(brands.length, "brand") + " · " : ""}${plural(ps.length, "item")}${brands.length ? ": " + esc(brands.slice(0, 8).join(", ")) + (brands.length > 8 ? "…" : "") : ""}</small>
+        </div>${productRows(ps)}`;
+    };
+    const html = owners.map(k => {
+      const ps = byOwner.get(k), p0 = ps[0];
+      return section(ps, ownerName(p0), ownerKind(p0), p0.ownerCountry === "Canada" ? "Canada" : p0.ownerCountry);
+    }).join("");
+    const rest = byOwner.get("");
+    return html + (rest ? section(rest, "Many owners or no single owner", "various", "") : "");
   }
 
   // On phones each chip row scrolls sideways: bring the chosen chip into view.
@@ -421,10 +520,31 @@
     </div>`;
   }
 
+  // Slim one-line rows: photo, name, a few flags and the + button.
+  function compactRows(items) {
+    const flags = p => {
+      const r = RATINGS[p.rating];
+      let f = r ? `<span class="cf cf-${r.cls}" title="${esc(r.label)}">${r.icon}</span>`
+        : p.ownerCountry === "Canada" ? `<span class="cf cf-verified" title="Canadian-owned">🍁</span>` : "";
+      if (p.usOwned) f += `<span class="cf cf-us" title="US-owned">⚠</span>`;
+      if (p.usSource) f += `<span class="cf cf-us" title="Often from the US">🇺🇸</span>`;
+      return f;
+    };
+    return `<div class="products compact">${items.map(p => `
+      <div class="product prow" data-open="${esc(p.id)}" role="button" tabindex="0">
+        ${thumb(p, "sm")}
+        <div class="info"><div class="name">${esc(mainName(p))}</div><div class="brand">${esc(subName(p))}</div></div>
+        <span class="cflags">${flags(p)}</span>
+        <button class="add-btn ${inList(p.id) ? "added" : ""}" data-add="${esc(p.id)}"
+          aria-label="${inList(p.id) ? "On your list" : "Add to list"}">${inList(p.id) ? "✓" : "+"}</button>
+      </div>`).join("")}</div>`;
+  }
+
   function productRows(items) {
     if (!items.length) {
       return `<div class="empty"><span class="big">🔍</span>Nothing matches. Try a different search or filter.</div>`;
     }
+    if (compact) return compactRows(items);
     return `<div class="products">${items.map(p => `
       <div class="product" data-open="${esc(p.id)}" role="button" tabindex="0">
         ${thumb(p)}
@@ -488,7 +608,11 @@
     const c = catById[id];
     if (!c) return go("#/browse");
     setHeader(`${c.emoji} ${esc(c.name)}`, true);
-    const tips = (c.tips || []).length ? `<details class="card tips">
+    const r = parseRoute();
+    if (catNav.cat !== id) catNav.ownf = "all";
+    Object.assign(catNav, { cat: id, group: r.group || "all", sub: r.sub || "all" });
+    // The aisle's tips show on its front page only, not on every group and type.
+    const tips = (c.tips || []).length && catNav.group === "all" ? `<details class="card tips">
         <summary>🍁 Buying Canadian ${esc(c.name.toLowerCase())}: ${c.tips.length} tips</summary>
         <ul>${c.tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul>
       </details>` : "";
@@ -1122,7 +1246,7 @@
   });
 
   document.addEventListener("click", e => {
-    const el = e.target.closest("[data-add],[data-open],[data-cat],[data-grp],[data-sub],[data-cmode],[data-letter],[data-rating],[data-hideus],[data-go],[data-remove],[data-clear-done],[data-move],[data-reset-layout],[data-close],[data-range],[data-kind],[data-watchiowa],[data-owner],[data-mystore],[data-loc],[data-pick],[data-choose],[data-skipus],[data-locate],[data-unlocate],[data-lview],[data-clear-all],.tab");
+    const el = e.target.closest("[data-add],[data-open],[data-cat],[data-cmode],[data-ownf],[data-compact],[data-letter],[data-rating],[data-hideus],[data-go],[data-remove],[data-clear-done],[data-move],[data-reset-layout],[data-close],[data-range],[data-kind],[data-watchiowa],[data-owner],[data-mystore],[data-loc],[data-pick],[data-choose],[data-skipus],[data-locate],[data-unlocate],[data-lview],[data-clear-all],.tab");
     if (!el) {
       if (e.target.id === "sheetBackdrop") closeSheet();
       return;
@@ -1186,9 +1310,13 @@
     else if (d.watchiowa !== undefined) { watchIowaOnly = d.watchiowa === "1"; renderWatch(); }
     else if (d.open !== undefined) openProduct(d.open);
     else if (d.cat !== undefined) { filters.query = ""; go("#/category/" + d.cat); }
-    else if (d.grp !== undefined) { catNav.group = d.grp; catNav.sub = "all"; refreshCategory(); }
-    else if (d.sub !== undefined) { catNav.sub = d.sub; refreshCategory(); }
     else if (d.cmode !== undefined) { catNav.mode = d.cmode; store.set("catMode", d.cmode); refreshCategory(); }
+    else if (d.ownf !== undefined) { catNav.ownf = d.ownf; refreshCategory(); }
+    else if (d.compact !== undefined) {
+      compact = !compact; store.set("compact", compact);
+      const y = window.scrollY; refreshCategory(); window.scrollTo(0, y);
+      toast(compact ? "Compact rows" : "Full cards");
+    }
     else if (d.letter !== undefined) {
       const t = document.getElementById("letter-" + d.letter);
       const nav = $(".catnav"), pinned = nav && getComputedStyle(nav).position === "sticky";
@@ -1225,7 +1353,10 @@
   /* ---------- Routing ---------- */
   function parseRoute() {
     const parts = (location.hash || "#/browse").slice(2).split("/");
-    if (parts[0] === "category") return { page: "category", id: parts[1], tab: "browse" };
+    if (parts[0] === "category") {
+      const dec = x => { try { return decodeURIComponent(x); } catch (e) { return x; } };
+      return { page: "category", id: parts[1], group: parts[2] ? dec(parts[2]) : "all", sub: parts[3] ? dec(parts[3]) : "all", tab: "browse" };
+    }
     if (parts[0] === "watch") return { page: "watch", tab: "browse" };
     if (parts[0] === "local" && parts[1] === "stores") return { page: "stores", tab: "local" };
     if (parts[0] === "list" && parts[1] === "layout") return { page: "layout", tab: "list" };
@@ -1245,7 +1376,10 @@
     const r = parseRoute();
     document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === r.tab));
     document.body.classList.toggle("wide", r.page === "list");
-    backTarget = r.page === "layout" ? "#/list" : "#/browse";
+    backTarget = r.page === "layout" ? "#/list"
+      : r.page === "category" && r.sub !== "all" ? catHash(r.id, r.group)
+      : r.page === "category" && r.group !== "all" ? catHash(r.id)
+      : "#/browse";
     if (r.page === "browse") renderBrowse();
     else if (r.page === "category") renderCategory(r.id);
     else if (r.page === "local") renderLocal();
