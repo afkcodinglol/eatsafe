@@ -5,7 +5,7 @@ It runs in any phone browser and can be installed on an iPhone like a regular ap
 
 ## What's in it
 
-- **Browse:** 435 foods, drinks and brands in 10 aisles (including Beer, Wine & Spirits), with photos, search and rating filters.
+- **Browse:** 485 foods, drinks and brands in 10 aisles (including Beer, Wine & Spirits), with photos, search and rating filters.
   Canadian foods are rated by their label. Foods that can't come from Canada (bananas, coffee, black pepper, rice…) are marked
   🌍 Always imported, with where they usually come from, and 🇺🇸 when the US is a common source. A "Hide anything US" switch
   hides US-owned brands and US-grown imports.
@@ -40,7 +40,7 @@ It runs in any phone browser and can be installed on an iPhone like a regular ap
 
 ## Before you share it
 
-The 435 products are a starting point from general knowledge and **none have been checked yet**. Companies get bought and sold, so ownership can change. They all show
+The 485 products are a starting point from general knowledge and **none have been checked yet**. Companies get bought and sold, so ownership can change. They all show
 "Needs checking" in the app. For each one, check the package and the company's website, then
 fill in `source` (a link) and `checked` (the date) in `data/products.js`.
 
@@ -65,7 +65,7 @@ when testing results come out.
 
 ## Adding product photos
 
-406 of the 435 products have photos: 143 package photos from Open Food Facts and 263 photos
+445 of the 485 products have photos: 155 package photos from Open Food Facts and 290 photos
 from Wikimedia Commons. The rest show a food icon until they get a photo. To add one:
 
 1. Find the product on [Open Food Facts](https://world.openfoodfacts.org) or take your own photo.
