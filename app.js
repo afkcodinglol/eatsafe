@@ -586,6 +586,8 @@
     "selection": /metro|food basics/i,
     "great-value": /walmart/i,
     "kirkland": /costco/i,
+    "irresistibles": /metro|food basics|shoppers/i,
+    "giant-tiger": /giant tiger/i,
     "western-family": /^$/, "co-op-gold": /^$/
   };
   const LOCS = STORES.map(st => {
