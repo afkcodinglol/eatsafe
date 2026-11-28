@@ -2,7 +2,7 @@
    with no signal in the store.
    IMPORTANT: when you change any file, bump the version number below
    (v1 -> v2) so phones pick up the new version. */
-const CACHE = "ocanada-v18";
+const CACHE = "ocanada-v19";
 const FILES = [
   "./",
   "index.html",
