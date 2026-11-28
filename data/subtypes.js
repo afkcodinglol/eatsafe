@@ -145,6 +145,11 @@ window.SUBTYPES = {
     ["Vodka, gin & rum", /vodka|\bgin\b|\brum\b|tequila|sake|soju/],
     ["Liqueurs, brandy & more", /./]
   ],
+  "Beer": [
+    ["Windsor-Essex breweries", /walkerville|banded goose|windsor|craft-beer|local breweries/],
+    ["Independent Canadian brewers", /muskoka|collective arts|beau|side launch|steam whistle|big rock|partake|moosehead|cider/],
+    ["Big brewers & imports", /./]
+  ],
   "Burgers & chicken": [
     ["Burgers", /burger|a&w|harvey|mcdonald|wendy|five guys|dairy queen|carl|arby/],
     ["Chicken & wings", /chicken|wing|kfc|popeyes|nando|jollibee|church/],
