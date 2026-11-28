@@ -609,7 +609,7 @@
     if (loc.kind === "grocer") return cat !== "meat" && cat !== "deli";
     if (loc.kind === "butcher") return (cat === "meat" && p.group !== "Fish & seafood") || cat === "deli";
     if (loc.kind === "produce") return cat === "produce";
-    if (loc.kind === "bulk") return cat === "snacks" || (cat === "pantry" && !["Baby food", "Vitamins & supplements", "Canned fish", "Store brands", "Breakfast"].includes(p.group));
+    if (loc.kind === "bulk") return cat === "snacks" || (cat === "pantry" && !["Baby food", "Vitamins & supplements", "Canned fish", "Canned meat", "Store brands", "Breakfast"].includes(p.group));
     return false;
   }
 
